@@ -452,7 +452,8 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
             return QueryDisplayMaxRefreshRate();
         int cap = tier switch
         {
-            StreamNetworkTier.Lan => Math.Clamp(baseFps, 20, 60),
+            // 60 only while the line keeps up, otherwise fewer pictures instead of late ones.
+            StreamNetworkTier.Lan => Math.Clamp(baseFps, 20, congLevel >= 1 ? 30 : 60),
             StreamNetworkTier.WanDirect => Math.Clamp(baseFps, 20, (rttMs >= 95 || congLevel >= 1) ? 30 : 45),
             StreamNetworkTier.WanRelay => Math.Min((rttMs >= 250 || congLevel >= 2) ? 18 : ((rttMs >= 160 || congLevel >= 1) ? 22 : (rttMs >= 110 ? 26 : 30)), Math.Max(15, baseFps)),
             _ => 45
@@ -521,6 +522,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
     private void CaptureLoop(CancellationToken ct)
     {
         SelfRemoteNativeMethods.selfremote_media_startup();
+        using var clock = new PreciseClock();
 
         IntPtr encoder = IntPtr.Zero;
         IntPtr dxgiCap = IntPtr.Zero;
@@ -541,6 +543,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         byte[] prevEncodedBgraBuf = Array.Empty<byte>();
         byte[] annexBBuf = new byte[8 * 1024 * 1024]; // 8 MiB max single compressed frame
         bool hasPrevEncodedBgra = false;
+        bool isLatestInPrev = false; // the buffers trade places instead of being copied
         long sentFramesAfterStart = 0;
         bool hasValidBgraForActiveSize = false;
         WaitHandle[] waitHandles = [ct.WaitHandle, _inputWakeEvent];
@@ -851,6 +854,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                 if (capRc == 1)
                 {
                     hasValidBgraForActiveSize = true;
+                    isLatestInPrev = false;
                 }
                 if (wasCaptureBlocked && capRc == 1)
                 {
@@ -893,7 +897,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                     ulong ptsUs = (ulong)(sw.Elapsed.TotalMicroseconds);
                     int encodedBytes;
                     byte isKey;
-                    fixed (byte* pBgra = bgraBuf)
+                    fixed (byte* pBgra = isLatestInPrev ? prevEncodedBgraBuf : bgraBuf)
                     fixed (byte* pOut = annexBBuf)
                     {
                         encodedBytes = SelfRemoteNativeMethods.selfremote_encoder_encode_bgra(
@@ -917,8 +921,9 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                             lastMotionTickMs = frameStartMs;
                             if (capRc == 1)
                             {
-                                Buffer.BlockCopy(bgraBuf, 0, prevEncodedBgraBuf, 0, frameBytes);
+                                (bgraBuf, prevEncodedBgraBuf) = (prevEncodedBgraBuf, bgraBuf);
                                 hasPrevEncodedBgra = true;
+                                isLatestInPrev = true;
                             }
                         }
                         else

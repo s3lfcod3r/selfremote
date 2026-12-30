@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## 1.3.2 · December 2026
+- 🇬🇧 Up to 60 pictures per second: the help program for Windows was limited to 30. The picture is now prepared on several processor cores, one copy is saved and the timing is exact. When the line falters, it goes down to 30 at once.
+- 🇩🇪 Bis zu 60 Bilder pro Sekunde: Das Hilfe-Programm für Windows war auf 30 begrenzt. Das Bild wird jetzt auf mehreren Prozessorkernen vorbereitet, eine Kopie entfällt und der Takt ist genau. Stockt die Leitung, geht es sofort auf 30 herunter.
+
 ## 1.3.1 and server 0.6.1 · December 2026
 - 🇬🇧 **You see why nothing happens** – when the other person has only allowed watching, or the switch for control is still off on an Android device, the browser now says so. The help app for Android shows by itself how to lift the block Android puts on that switch.
 - 🇩🇪 **Du siehst, warum nichts passiert** – darfst du nur zusehen oder ist auf einem Android-Gerät der Schalter fürs Bedienen noch aus, steht das jetzt im Browser. Die Hilfe-App für Android zeigt von selbst, wie man die Sperre von Android für diesen Schalter aufhebt.

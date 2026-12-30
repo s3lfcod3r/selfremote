@@ -13,7 +13,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SelfRemote-Hilfe</AssemblyName>
     <RootNamespace>SelfRemote.Hilfe</RootNamespace>
-    <Version>1.3.1</Version>
+    <Version>1.3.2</Version>
     <Company>SelfCoder</Company>
     <Product>SelfRemote Hilfe</Product>
     <!-- Windows shows this text in the task manager. -->

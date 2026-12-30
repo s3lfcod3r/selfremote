@@ -44,6 +44,7 @@
 #include <cwchar>
 #include <mutex>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #if defined(_M_X64) || defined(_M_AMD64) || defined(__x86_64__)
@@ -203,6 +204,64 @@ void build_filter_spans(int32_t src_len, int32_t dst_len, std::vector<FilterSpan
     }
 }
 
+bool selfremote_cpu_has_avx2();
+
+// Splits the rows of a picture over the Windows thread pool. 60 pictures per second
+// leave 16 ms for everything, and a large laptop screen has more than 6 million pixels.
+struct RowBands {
+    void (*run)(void *context, int first, int last);
+    void *context;
+    int rows;
+    int bandRows;
+    std::atomic<int> next{0};
+};
+
+void CALLBACK run_row_bands(PTP_CALLBACK_INSTANCE, PVOID parameter, PTP_WORK) {
+    auto *job = static_cast<RowBands *>(parameter);
+    for (;;) {
+        const int first = job->next.fetch_add(job->bandRows);
+        if (first >= job->rows) return;
+        job->run(job->context, first, std::min(first + job->bandRows, job->rows));
+    }
+}
+
+template <typename Body>
+void for_row_bands(int rows, int width, Body &&body) {
+    static const int cores = static_cast<int>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+    // At most half of the cores: the person at the computer keeps working.
+    const int workers = std::clamp(cores / 2, 1, 4);
+    if (workers == 1 || static_cast<int64_t>(rows) * width < 1000000) {
+        body(0, rows);
+        return;
+    }
+    using Raw = std::remove_reference_t<Body>;
+    // Bands start on even rows, because NV12 shares its colour between two rows.
+    RowBands job{[](void *context, int first, int last) { (*static_cast<Raw *>(context))(first, last); },
+                 &body, rows, ((rows / (workers * 2)) + 2) & ~1};
+    PTP_WORK work = CreateThreadpoolWork(run_row_bands, &job, nullptr);
+    if (work) {
+        for (int i = 1; i < workers; ++i) SubmitThreadpoolWork(work);
+    }
+    run_row_bands(nullptr, &job, nullptr);
+    if (work) {
+        WaitForThreadpoolWorkCallbacks(work, TRUE);
+        CloseThreadpoolWork(work);
+    }
+}
+
+void copy_bgra_rows_opaque(const uint8_t *src, size_t srcStride, uint8_t *dst, size_t dstStride, int width, int first, int last) {
+    for (int y = first; y < last; ++y) {
+        const uint8_t *s = src + static_cast<size_t>(y) * srcStride;
+        uint8_t *d = dst + static_cast<size_t>(y) * dstStride;
+        for (int x = 0; x < width; ++x) {
+            uint32_t pixel;
+            std::memcpy(&pixel, s + x * 4, 4);
+            pixel |= 0xFF000000u;
+            std::memcpy(d + x * 4, &pixel, 4);
+        }
+    }
+}
+
 void resample_bgra_area_bilinear(
     const uint8_t *src_bgra,
     int32_t src_stride,
@@ -216,14 +275,9 @@ void resample_bgra_area_bilinear(
     if (!src_bgra || !dst_bgra || src_w <= 0 || src_h <= 0 || dst_w <= 0 || dst_h <= 0) return;
 
     if (src_w == dst_w && src_h == dst_h) {
-        const size_t rowBytes = static_cast<size_t>(dst_w) * 4;
-        for (int32_t y = 0; y < dst_h; ++y) {
-            uint8_t *dRow = dst_bgra + static_cast<size_t>(y) * dst_stride;
-            std::memcpy(dRow, src_bgra + static_cast<size_t>(y) * src_stride, rowBytes);
-            for (int32_t x = 0; x < dst_w; ++x) {
-                dRow[x * 4 + 3] = 255;
-            }
-        }
+        for_row_bands(dst_h, dst_w, [&](int first, int last) {
+            copy_bgra_rows_opaque(src_bgra, src_stride, dst_bgra, dst_stride, dst_w, first, last);
+        });
         return;
     }
 
@@ -299,7 +353,49 @@ void resample_bgra_area_bilinear(
     }
 }
 
-void convert_bgra_to_nv12_bt709(
+#if defined(SELFREMOTE_HAS_AVX2)
+// Eight luma values of one row, the same numbers as the scalar code below.
+SELFREMOTE_TARGET_AVX2 inline __m256i luma8_avx2(__m256i lo, __m256i hi) {
+    const __m256i factors = _mm256_set1_epi64x(0x0000002F009D0010LL); // b 16, g 157, r 47
+    const __m256i sum = _mm256_hadd_epi32(_mm256_madd_epi16(lo, factors), _mm256_madd_epi16(hi, factors));
+    return _mm256_add_epi32(_mm256_srli_epi32(_mm256_add_epi32(sum, _mm256_set1_epi32(128)), 8), _mm256_set1_epi32(16));
+}
+
+SELFREMOTE_TARGET_AVX2 inline void store_bytes8_avx2(uint8_t *dst, __m256i v) {
+    const __m128i words = _mm_packs_epi32(_mm256_castsi256_si128(v), _mm256_extracti128_si256(v, 1));
+    _mm_storel_epi64(reinterpret_cast<__m128i *>(dst), _mm_packus_epi16(words, words));
+}
+
+// Two rows at once. Returns how many columns are done, the scalar code does the rest.
+SELFREMOTE_TARGET_AVX2 int convert_row_pair_avx2(
+    const uint8_t *src0, const uint8_t *src1, uint8_t *y0, uint8_t *y1, uint8_t *uv, int width
+) {
+    const __m256i zero = _mm256_setzero_si256();
+    const __m256i half = _mm256_set1_epi32(128);
+    const __m256i factorsU = _mm256_setr_epi16(112, -87, -26, 0, 112, -87, -26, 0, 112, -87, -26, 0, 112, -87, -26, 0);
+    const __m256i factorsV = _mm256_setr_epi16(-10, -102, 112, 0, -10, -102, 112, 0, -10, -102, 112, 0, -10, -102, 112, 0);
+    int x = 0;
+    for (; x + 8 <= width; x += 8) {
+        const __m256i a = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src0 + x * 4));
+        const __m256i b = _mm256_loadu_si256(reinterpret_cast<const __m256i *>(src1 + x * 4));
+        const __m256i aLo = _mm256_unpacklo_epi8(a, zero), aHi = _mm256_unpackhi_epi8(a, zero);
+        const __m256i bLo = _mm256_unpacklo_epi8(b, zero), bHi = _mm256_unpackhi_epi8(b, zero);
+        store_bytes8_avx2(y0 + x, luma8_avx2(aLo, aHi));
+        store_bytes8_avx2(y1 + x, luma8_avx2(bLo, bHi));
+
+        // Average of 2 x 2 pixels, then Cb and Cr.
+        const __m256i lo = _mm256_add_epi16(aLo, bLo), hi = _mm256_add_epi16(aHi, bHi);
+        const __m256i sum = _mm256_add_epi16(_mm256_unpacklo_epi64(lo, hi), _mm256_unpackhi_epi64(lo, hi));
+        const __m256i average = _mm256_srli_epi16(_mm256_add_epi16(sum, _mm256_set1_epi16(2)), 2);
+        const __m256i both = _mm256_hadd_epi32(_mm256_madd_epi16(average, factorsU), _mm256_madd_epi16(average, factorsV));
+        const __m256i pairs = _mm256_shuffle_epi32(both, _MM_SHUFFLE(3, 1, 2, 0));
+        store_bytes8_avx2(uv + x, _mm256_add_epi32(_mm256_srai_epi32(_mm256_add_epi32(pairs, half), 8), half));
+    }
+    return x;
+}
+#endif
+
+void convert_bgra_rows_to_nv12_bt709(
     const uint8_t *bgra,
     int bgra_stride,
     int src_width,
@@ -309,14 +405,17 @@ void convert_bgra_to_nv12_bt709(
     uint8_t *dst_uv,
     int uv_stride,
     int enc_width,
-    int enc_height
+    int first_row,
+    int last_row
 ) {
     const int evenEncW = enc_width & ~1;
-    const int evenEncH = enc_height & ~1;
+#if defined(SELFREMOTE_HAS_AVX2)
+    static const bool hasAvx2 = selfremote_cpu_has_avx2();
+#endif
     const int maxSrcX = std::max(0, src_width - 1);
     const int maxSrcY = std::max(0, src_height - 1);
 
-    for (int y = 0; y < evenEncH; y += 2) {
+    for (int y = first_row; y < last_row; y += 2) {
         const int sy0 = std::min(y, maxSrcY);
         const int sy1 = std::min(y + 1, maxSrcY);
         const uint8_t *srcRow0 = bgra + static_cast<size_t>(sy0) * bgra_stride;
@@ -325,7 +424,11 @@ void convert_bgra_to_nv12_bt709(
         uint8_t *yRow1 = dst_y + static_cast<size_t>(y + 1) * y_stride;
         uint8_t *uvRow = dst_uv + static_cast<size_t>(y / 2) * uv_stride;
 
-        for (int x = 0; x < evenEncW; x += 2) {
+        int x = 0;
+#if defined(SELFREMOTE_HAS_AVX2)
+        if (hasAvx2) x = convert_row_pair_avx2(srcRow0, srcRow1, yRow0, yRow1, uvRow, std::min(evenEncW, src_width & ~1));
+#endif
+        for (; x < evenEncW; x += 2) {
             const int sx0 = std::min(x, maxSrcX);
             const int sx1 = std::min(x + 1, maxSrcX);
 
@@ -360,6 +463,24 @@ void convert_bgra_to_nv12_bt709(
             uvRow[x + 1] = clamp_u8(((112 * rAvg - 102 * gAvg - 10 * bAvg + 128) >> 8) + 128);
         }
     }
+}
+
+void convert_bgra_to_nv12_bt709(
+    const uint8_t *bgra,
+    int bgra_stride,
+    int src_width,
+    int src_height,
+    uint8_t *dst_y,
+    int y_stride,
+    uint8_t *dst_uv,
+    int uv_stride,
+    int enc_width,
+    int enc_height
+) {
+    for_row_bands(enc_height & ~1, enc_width, [&](int first, int last) {
+        convert_bgra_rows_to_nv12_bt709(
+            bgra, bgra_stride, src_width, src_height, dst_y, y_stride, dst_uv, uv_stride, enc_width, first, last);
+    });
 }
 
 // 0 = auto (AVX2 when supported), 1 = force scalar, 2 = force AVX2.

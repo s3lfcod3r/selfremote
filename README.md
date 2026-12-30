@@ -5,7 +5,7 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.3.1-33A78C)
+![Version](https://img.shields.io/badge/version-1.3.2-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)

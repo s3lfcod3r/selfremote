@@ -29,7 +29,7 @@ internal readonly record struct HelpStatus(
 internal sealed class HelpSession : IDisposable
 {
     private const ushort AnyPort = 1; // The core picks a free one; 0 would switch the internet part off.
-    private const int FramesPerSecond = 30;
+    private const int FramesPerSecond = 60;
     private const int MousePressed = 1;
     private const int MouseReleased = 2;
     private static readonly TimeSpan FileGroupDelay = TimeSpan.FromMilliseconds(140);
