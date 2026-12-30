@@ -1,0 +1,28 @@
+# 📰 Changelog
+
+Newest version first.
+Neueste Version zuerst.
+
+> **⚠️ Update tip / Update-Hinweis:** Replace the help program and the admin programs together. · Hilfe-Programm und Admin-Programme gemeinsam austauschen.
+
+---
+
+## Server 0.6.0 · December 2026
+- 🇬🇧 **Your own server from GHCR** – the container is now available ready-made as `ghcr.io/s3lfcod3r/selfremote`, with a template for Unraid. Updates come with one click.
+- 🇩🇪 **Eigener Server von GHCR** – den Container gibt es jetzt fertig als `ghcr.io/s3lfcod3r/selfremote`, mit einer Vorlage für Unraid. Updates kommen mit einem Klick.
+
+## 1.3.0 · December 2026
+- 🇬🇧 **Back after a broken line** – when the connection breaks, the help program waits up to two minutes for the very same device and shows that. Nobody else gets in, control that was taken back stays off, and “End” is final at once. In the browser (server 0.5.8) the picture comes back by itself, also after switching to another app for a moment. New there: a row with Esc, Tab, Ctrl, Alt, Shift, arrows and F keys above the phone keyboard.
+- 🇩🇪 **Zurück nach einem Abbruch** – reißt die Verbindung ab, wartet das Hilfe-Programm bis zu zwei Minuten auf genau dasselbe Gerät und zeigt das an. Niemand sonst kommt hinein, zurückgenommenes Steuern bleibt aus, und „Beenden“ gilt sofort endgültig. Im Browser (Server 0.5.8) kommt das Bild von selbst wieder, auch nach einem kurzen Wechsel in eine andere App. Neu dort: eine Leiste mit Esc, Tab, Strg, Alt, Umschalt, Pfeilen und F-Tasten über der Handy-Tastatur.
+
+## 1.2.0 · December 2026
+- 🇬🇧 **Help on Android** – new app for phones, tablets and TV boxes: open it, read out the number, allow. Viewing works at once; for controlling, the app leads through the one switch in the accessibility settings and turns it off again after the session. Both admin programs show Back, Home and Recent apps for such devices. The admin program for Windows now also comes as **one portable file**; permanent access still needs the setup. TV boxes without a video chip for apps send a smaller, smoother picture while something moves.
+- 🇩🇪 **Hilfe auf Android** – neue App für Handys, Tablets und TV-Boxen: öffnen, Nummer vorlesen, erlauben. Zusehen klappt sofort; zum Steuern führt die App durch den einen Schalter in den Bedienungshilfen und schaltet ihn nach der Sitzung wieder aus. Beide Admin-Programme zeigen für solche Geräte Zurück, Startbildschirm und Letzte Apps. Das Admin-Programm für Windows gibt es jetzt auch als **eine portable Datei**; der Dauerzugriff braucht weiterhin das Setup. TV-Boxen ohne Video-Chip für Apps senden bei Bewegung ein kleineres, dafür flüssigeres Bild.
+
+## 1.1.0 · December 2026
+- 🇬🇧 **A project of its own** – everything that SelfRemote does not use is gone: the Mac, iPhone, Linux and browser versions, Tailscale, the update search and the old web service. Folders, files and code now carry the SelfRemote name. The admin program for Windows speaks German and English; eight half-finished languages were removed.
+- 🇩🇪 **Ein eigenes Projekt** – alles, was SelfRemote nicht benutzt, ist weg: die Versionen für Mac, iPhone, Linux und Browser, Tailscale, die Update-Suche und der alte Webdienst. Ordner, Dateien und Code tragen jetzt den Namen SelfRemote. Das Admin-Programm für Windows spricht Deutsch und Englisch; acht halbfertige Sprachen sind entfallen.
+
+## 1.0.0 · December 2026 🔒
+- 🇬🇧 **First version** – help program as one file with a number for exactly one session, admin programs for Windows and Android, light and dark design, own service at Cloudflare. Only devices with a certificate from the owner's key can connect, and the help program loads no foreign libraries lying next to it.
+- 🇩🇪 **Erste Version** – Hilfe-Programm als eine Datei mit einer Nummer für genau eine Sitzung, Admin-Programme für Windows und Android, helles und dunkles Design, eigener Dienst bei Cloudflare. Nur Geräte mit einem Zertifikat vom Schlüssel des Besitzers kommen drauf, und das Hilfe-Programm lädt keine fremden Bibliotheken, die neben ihm liegen.

@@ -1,0 +1,23 @@
+# Builds
+/target
+/build
+tools/*/target/
+/crates/selfremote-web/target/
+/apps/android/
+apps/windows/.vs/
+apps/windows/**/bin/
+apps/windows/**/obj/
+node_modules/
+.wrangler/
+
+# Secrets never belong here
+.env
+.env.*
+!.env.example
+*.key
+*.jks
+*.keystore
+*.cert
+
+# Built from crates/selfremote-web
+/container/web/pkg/

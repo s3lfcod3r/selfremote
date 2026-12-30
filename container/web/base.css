@@ -1,0 +1,47 @@
+/* Self design, shared by the web interface and the download page. */
+@font-face{font-family:"Orbitron";src:url("fonts/Orbitron.ttf") format("truetype");font-weight:400 900;font-display:swap}
+@font-face{font-family:"Exo 2";src:url("fonts/Exo2.ttf") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("fonts/IBMPlexMono-Regular.ttf") format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url("fonts/IBMPlexMono-Medium.ttf") format("truetype");font-weight:500;font-display:swap}
+
+/* light-dark() follows the system unless data-theme says otherwise. */
+:root{color-scheme:light dark;
+--self-bg-0:light-dark(#eef1f6,#080c11);--self-bg-1:light-dark(#fff,#0d1117);--self-bg-2:light-dark(#fff,#161b22);--self-bg-3:light-dark(#f1f4f8,#1c2333);
+--self-line:light-dark(#d6dde6,rgba(157,189,208,.10));--self-line-strong:light-dark(#c2cbd6,rgba(157,189,208,.22));
+--self-teal:light-dark(#0a9d8c,#33a78c);--self-teal-deep:#1f7763;--txt-teal:light-dark(#08776a,#43d3ad);--wash:light-dark(rgba(10,157,140,.10),rgba(51,167,140,.14));
+--self-ice-bright:light-dark(#5b7f96,#bcd9e9);
+--self-green:light-dark(#1f9d3f,#3fb950);--self-red:light-dark(#d83a30,#f85149);--self-yellow:light-dark(#a8780f,#d29922);
+--self-text:light-dark(#1a2230,#eef4f7);--self-text-2:light-dark(#5b6776,#8a9caa);--self-text-3:light-dark(#6f7b89,#6b7d8b);
+--self-font-sans:"Exo 2",system-ui,sans-serif;--self-font-mono:"IBM Plex Mono",ui-monospace,monospace;--self-font-wordmark:"Orbitron",var(--self-font-sans);
+--self-radius-sm:6px;--self-ease:cubic-bezier(.16,1,.3,1);--self-dur-fast:150ms;
+--shadow:0 24px 60px -24px light-dark(rgba(30,50,70,.45),rgba(0,0,0,.8))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.5 var(--self-font-sans);color:var(--self-text);background:var(--self-bg-0);display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+:focus-visible{outline:2px solid var(--self-teal);outline-offset:2px}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px;line-height:1.2;font-weight:650;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:17px;font-weight:650}
+.dim{color:var(--self-text-2)}
+.num{font-family:var(--self-font-mono);font-variant-numeric:tabular-nums}
+svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.row{display:flex;align-items:center;gap:10px}.grow{flex:1;min-width:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:0 18px;border-radius:var(--self-radius-sm);background:var(--self-bg-3);border:1px solid var(--self-line-strong);font-weight:600;transition:border-color var(--self-dur-fast),filter var(--self-dur-fast);white-space:nowrap}
+.btn:hover{border-color:var(--self-teal)}.btn:active{transform:translateY(1px)}
+.btn.pri{background:linear-gradient(180deg,var(--self-teal),color-mix(in srgb,var(--self-teal) 82%,var(--self-teal-deep)));border-color:transparent;color:#05110d}
+.btn.pri:hover{filter:brightness(1.08)}.btn.pri:disabled{opacity:.45;cursor:default;filter:none}
+.btn.bad{color:var(--self-red);border-color:color-mix(in srgb,var(--self-red) 45%,transparent);background:none}
+.btn.bad:hover{background:color-mix(in srgb,var(--self-red) 12%,transparent);border-color:var(--self-red)}
+.btn.big{min-height:52px;font-size:17px}
+.link{color:var(--txt-teal);font-weight:600;min-height:32px}.link:hover{text-decoration:underline}
+.wm{font:800 14px var(--self-font-wordmark);color:var(--self-ice-bright);letter-spacing:.02em}.wm b{color:var(--txt-teal);font-weight:800}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--self-green);flex:none}.dot.off{background:var(--self-text-3)}.dot.warn{background:var(--self-yellow)}
+.sw{width:42px;height:24px;border-radius:99px;background:var(--self-bg-3);border:1px solid var(--self-line-strong);position:relative;flex:none;transition:background var(--self-dur-fast)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:var(--self-text-2);transition:transform var(--self-dur-fast) var(--self-ease)}
+.sw[aria-checked=true]{background:var(--self-teal);border-color:var(--self-teal)}.sw[aria-checked=true]::after{transform:translateX(18px);background:#fff}
+
+*{scrollbar-width:thin;scrollbar-color:var(--self-line-strong) transparent}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}.spin{animation-duration:4s}}

@@ -1,0 +1,336 @@
+// One connection to another computer: picture, sound, mouse, keyboard, files
+// and terminal.
+import { tell } from "./api.js";
+import { FilesPanel } from "./files-panel.js";
+import { RemoteInput } from "./input.js";
+import { html, icon } from "./markup.js";
+import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
+import { keepScreenOn, qualityMessage, readQuality, saveQuality } from "./settings.js";
+import { TerminalPanel } from "./terminal-panel.js";
+import { BrowserClient } from "./transport.js";
+
+const FULL_DESKTOP = "__openuu_full_desktop__";
+const DESKTOP_WINDOW = 0x7fffff00;
+const CODEC = { h264: 1, hevc: 2 };
+const MAX_FPS = 60;
+const ANSWER_MS = 25_000; // until the other computer reacts at all
+const REPORT_MS = 30_000;
+const RESUME_MS = 120_000; // the other computer waits just as long
+const RETRY_MS = [500, 1000, 2000, 4000];
+const MAX_CLIPBOARD_LEN = 1024 * 1024;
+const REASONS = ["consent-denied", "consent-timeout", "consent-busy"];
+const CURSORS = {
+  arrow: "default", ibeam: "text", pointing_hand: "pointer", resize_lr: "ew-resize", resize_ud: "ns-resize",
+  open_hand: "grab", closed_hand: "grabbing", crosshair: "crosshair",
+};
+const LINKS = { p2p_lan: "Direkt verbunden", p2p_wan: "Direkt verbunden", relay: "Über deinen Server" };
+
+export class SessionError extends Error {}
+
+const tool = (action, sign, label, on) =>
+  html`<button class="t" data-s="${action}" aria-label="${label}" title="${label}" aria-pressed="${String(Boolean(on))}">${icon(sign)}<span>${label}</span></button>`;
+
+export class Session {
+  isOpen = false;
+  onAsk = () => {};
+  onEnd = () => {};
+  #id = crypto.randomUUID().replaceAll("-", "");
+  #options;
+  #client;
+  #decoder = null;
+  #sound = new RemoteAudioPlayer();
+  #hasSound = true;
+  #timers = [];
+  #listeners = new AbortController();
+  #startedAt = 0;
+  #isOver = false;
+  #window = DESKTOP_WINDOW;
+  #link = null;
+  #host = {};
+  #box = null;
+  #hevc = false;
+
+  constructor(options) {
+    this.#options = options;
+    this.#client = this.#newClient();
+  }
+  /** What an old line still reports must not disturb the new one. */
+  #newClient() {
+    const client = new BrowserClient({
+      onStatus: (status) => {
+        if (status !== "awaiting-consent" || this.isOpen) return;
+        clearTimeout(this.#answerTimer);
+        this.onAsk();
+      },
+      onDisconnected: (detail) => {
+        if (client !== this.#client) return;
+        if (detail === "closed" || !this.isOpen) return this.end("lost");
+        this.#resume();
+      },
+      onTelemetry: (link) => client === this.#client && this.#showLink(link),
+      onTransportUpgraded: () => this.#send({ type: "request_keyframe", window_id: this.#window }),
+      onVideoFrame: (codec, flags, id, at, width, height, data) => {
+        this.#window = id;
+        this.#decoder?.decodePacket(codec, flags, at, width, height, data);
+      },
+      onAudioFrame: (...packet) => this.#hasSound && this.#sound.enqueuePacket(...packet),
+      onControlEvent: (event) => this.#receive(event),
+    });
+    return client;
+  }
+  #answerTimer;
+  #send = (message) => this.#client.sendControl(message);
+
+  #deviceName = "";
+  async connect(deviceName) {
+    this.#deviceName = deviceName;
+    if (typeof VideoDecoder === "undefined") throw new SessionError("unsupported");
+    this.#hevc = await probeHevcWebCodecsSupport().catch(() => false);
+    const silence = new Promise((_, fail) => {
+      this.#answerTimer = setTimeout(() => fail(new SessionError("no-answer")), ANSWER_MS);
+    });
+    try {
+      this.#host = await Promise.race([silence, this.#dial(this.#client)]);
+    } catch (error) {
+      this.#client.close();
+      if (error instanceof SessionError) throw error;
+      const text = String(error?.message ?? error);
+      throw new SessionError(REASONS.find((reason) => text.includes(reason)) ?? "no-answer");
+    } finally {
+      clearTimeout(this.#answerTimer);
+    }
+  }
+
+  #dial(client) {
+    const { device, target } = this.#options;
+    return client.connect({
+      endpointId: target, relayUrl: `${location.origin}/`, cert: device.cert, secretKeyHex: device.secret,
+      deviceId: `browser-${device.key.slice(0, 16)}`, deviceName: this.#deviceName,
+    });
+  }
+
+  /** The line broke. The other computer lets this device back in for a short time without asking again. */
+  async #resume() {
+    const lostAt = Date.now();
+    this.#showWaiting("Verbindung unterbrochen, wird wiederhergestellt");
+    this.#showLink(null);
+    this.input.releaseAll();
+    this.files.interrupt();
+    this.terminal.interrupt();
+    for (let i = 0; Date.now() - lostAt < RESUME_MS; i++) {
+      await this.#pause(RETRY_MS[Math.min(i, RETRY_MS.length - 1)]);
+      if (this.#isOver) return;
+      const client = (this.#client = this.#newClient());
+      let timer;
+      try {
+        const silence = new Promise((_, fail) => (timer = setTimeout(() => fail(new Error("no-answer")), ANSWER_MS)));
+        await Promise.race([silence, this.#dial(client)]);
+        if (this.#isOver) return client.close();
+        return this.#startAgain();
+      } catch (error) {
+        client.close();
+        // An older help program, or the person has ended the session.
+        if (REASONS.some((reason) => String(error?.message ?? error).includes(reason))) return this.end("lost");
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    this.end("lost");
+  }
+  /** Ends early when the page is looked at again or the network is back. */
+  #pause(ms) {
+    return new Promise((done) => {
+      const early = new AbortController();
+      const finish = () => {
+        clearTimeout(timer);
+        early.abort();
+        done();
+      };
+      const timer = setTimeout(finish, ms);
+      window.addEventListener("online", finish, { signal: early.signal });
+      document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && finish(), { signal: early.signal });
+    });
+  }
+  #startAgain() {
+    this.#decoder.close();
+    this.#startPicture(this.#box.querySelector("canvas"));
+    this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
+  }
+  #showWaiting(text) {
+    const waiting = this.#box.querySelector(".leer");
+    waiting.querySelector("span").textContent = text;
+    waiting.hidden = false;
+  }
+
+  /** Shows the other computer inside `box`. */
+  open(box) {
+    this.isOpen = true;
+    this.#startedAt = Date.now();
+    this.#box = box;
+    const { name } = this.#options;
+    const isAndroid = /android/i.test(this.#host.os ?? "");
+    box.innerHTML = String(html`<div class="ses"><div class="tools"><span class="wer">${name}</span><span class="grow"></span>
+      ${tool("sound", "vol", "Ton", true)}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${tool("keys", "kb", "Tasten und Bild")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
+      <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+      <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
+      <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div><div class="term" hidden></div></div><aside class="pan" aria-label="Dateien" hidden></aside></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
+      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
+    const canvas = box.querySelector("canvas");
+    this.#startPicture(canvas);
+    this.input = new RemoteInput({
+      canvas, pointer: box.querySelector(".zeiger"), field: box.querySelector(".keys"), bar: box.querySelector(".leiste"), menu: box.querySelector(".menu"), isAndroid, send: this.#send,
+      setQuality: (id) => {
+        saveQuality(id);
+        this.#sendQuality();
+      },
+      closeMenu: () => {
+        box.querySelector(".menu").hidden = true;
+        box.querySelector("[data-s=keys]").setAttribute("aria-pressed", "false");
+      },
+      windowId: () => this.#window, size: () => [this.#decoder.logicalWidth, this.#decoder.logicalHeight],
+    });
+    const { toast } = this.#options;
+    this.files = new FilesPanel({ box: box.querySelector(".pan"), client: { sendFileTransfer: (...file) => this.#client.sendFileTransfer(...file) }, send: this.#send, toast });
+    this.terminal = new TerminalPanel({ box: box.querySelector(".term"), send: this.#send });
+    box.querySelector(".ses").addEventListener("click", this.#onTool, { signal: this.#listeners.signal });
+    // Closing the page is a goodbye, switching to another app is not.
+    window.addEventListener("pagehide", (e) => !e.persisted && this.end("ended"), { signal: this.#listeners.signal });
+    keepScreenOn(this.#listeners.signal);
+    this.#sound.setEnabled(true);
+    this.#send({ type: "audio_control", enabled: true, mute_host: false });
+    this.#timers = [setInterval(() => this.#showNumbers(), 1000), setInterval(() => this.#report(false), REPORT_MS)];
+    this.#showLink(this.#link);
+    this.#report(false);
+    this.input.focus();
+  }
+
+  #startPicture(canvas) {
+    const paint = canvas.getContext("2d", { desynchronized: true });
+    const waiting = this.#box.querySelector(".leer");
+    const show = (_, frame) => {
+      if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+        canvas.width = frame.displayWidth;
+        canvas.height = frame.displayHeight;
+        this.input?.onPictureSize();
+      }
+      paint.drawImage(frame, 0, 0);
+      frame.close();
+      waiting.hidden = true;
+    };
+    this.#decoder = new WindowVideoDecoder(DESKTOP_WINDOW, show,
+      () => this.#send({ type: "request_keyframe", window_id: this.#window }),
+      () => {
+        this.#hevc = false;
+        this.#sendQuality();
+      });
+    this.#sendQuality();
+    this.#send({
+      type: "start_session", bundle_id: FULL_DESKTOP, window_id: DESKTOP_WINDOW, max_fps: MAX_FPS,
+      codec: this.#hevc ? CODEC.hevc : CODEC.h264,
+    });
+  }
+
+  #sendQuality() {
+    this.#send(qualityMessage(readQuality(), this.#hevc));
+  }
+
+  #receive(event) {
+    if (!this.isOpen || this.files.receive(event) || this.terminal.receive(event)) return;
+    if (event.type === "clipboard_sync" && event.clip_kind === 0 && event.text && event.text.length <= MAX_CLIPBOARD_LEN) {
+      navigator.clipboard.writeText(event.text).catch(() => {});
+    }
+    if (event.type === "cursor") this.#showCursor(event);
+    if (event.type === "start_session_resp" && !event.ok) this.#options.toast("Der andere Computer zeigt kein Bild");
+  }
+  #showCursor({ kind, png_b64: png, hotspot_x: x, hotspot_y: y }) {
+    this.input?.showCursor(kind);
+    const isPicture = kind === "custom" && /^[A-Za-z0-9+/=]+$/.test(png ?? "");
+    this.#box.querySelector("canvas").style.cursor = isPicture
+      ? `url(data:image/png;base64,${png}) ${Math.round(x) || 0} ${Math.round(y) || 0}, auto` : CURSORS[kind] ?? "default";
+  }
+
+  #showLink(link) {
+    this.#link = link;
+    if (!this.isOpen) return;
+    this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode] ?? "Verbindung wird aufgebaut";
+    this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] ? "" : "warn"}`;
+    this.#box.querySelector("[data-rtt]").textContent = link?.rttMs ? `${link.rttMs} ms` : "";
+  }
+  #showNumbers() {
+    const seconds = Math.floor((Date.now() - this.#startedAt) / 1000);
+    const two = (n) => String(n).padStart(2, "0");
+    const canvas = this.#box.querySelector("canvas");
+    const put = (name, text) => (this.#box.querySelector(`[data-${name}]`).textContent = text);
+    put("time", `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`);
+    put("fps", `${Math.round(this.#decoder.fps)} Bilder/s`);
+    put("size", this.#box.querySelector(".leer").hidden ? `${canvas.width} × ${canvas.height}` : "");
+  }
+
+  #onTool = async ({ target }) => {
+    const button = target.closest("[data-s]");
+    if (!button) return;
+    const toggle = (element) => {
+      element.hidden = !element.hidden;
+      button.setAttribute("aria-pressed", String(!element.hidden));
+      return !element.hidden;
+    };
+    const find = (selector) => this.#box.querySelector(selector);
+    switch (button.dataset.s) {
+      case "end": return this.end("ended");
+      case "sound":
+        this.#hasSound = !this.#hasSound;
+        this.#sound.setEnabled(this.#hasSound);
+        this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
+        button.setAttribute("aria-pressed", String(this.#hasSound));
+        break;
+      case "files": if (toggle(find(".pan"))) await this.files.open(); break;
+      case "terminal":
+        if (toggle(find(".term"))) return this.terminal.open();
+        break;
+      case "keys": return toggle(find(".menu"));
+      case "full": await this.#fullScreen(); break;
+      default: return;
+    }
+    this.input.focus();
+  };
+  async #fullScreen() {
+    if (document.fullscreenElement) return document.exitFullscreen();
+    try {
+      await this.#box.requestFullscreen();
+      // Lets keys like Alt+Tab through where the browser can do that.
+      await navigator.keyboard?.lock?.();
+    } catch {
+      this.#options.toast("Der Browser erlaubt kein Vollbild");
+    }
+  }
+
+  async #report(over) {
+    const { device, code, name } = this.#options;
+    const direct = Boolean(this.#link?.p2pActive);
+    try {
+      const answer = await tell("help", { id: this.#id, admin: device.key, code, name, direct, over });
+      if (!over && !answer.allowed) this.end("blocked");
+    } catch (error) {
+      if (!over && error.message === "login") this.end("blocked");
+    }
+  }
+
+  end(reason) {
+    if (this.#isOver) return;
+    this.#isOver = true;
+    clearTimeout(this.#answerTimer);
+    if (this.isOpen) this.#report(true);
+    this.input?.close();
+    this.terminal?.close();
+    this.files?.close();
+    this.#client.close();
+    this.#decoder?.close();
+    this.#sound.close();
+    this.#timers.forEach(clearInterval);
+    this.#listeners.abort();
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (!this.isOpen) return;
+    this.isOpen = false;
+    this.onEnd({ reason, seconds: (Date.now() - this.#startedAt) / 1000 });
+  }
+}

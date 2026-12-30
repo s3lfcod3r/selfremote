@@ -1,0 +1,78 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using SelfRemote.Shared;
+
+// Own calls into Windows go to the system folder. The parts packed into this file are found anyway.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
+namespace SelfRemote.Hilfe;
+
+public static class Program
+{
+    private const string InstanceName = "SelfRemote.Hilfe.Instance";
+    private const string AppModelId = "SelfCoder.SelfRemote.Hilfe";
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        using var instance = new Mutex(initiallyOwned: true, InstanceName, out bool first);
+        if (!first)
+        {
+            BringOtherToFront();
+            return 0;
+        }
+
+#if PICTURES
+        // The draft and the reader of these pictures are German.
+        Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+#endif
+        Win32Interop.SetCurrentProcessExplicitAppUserModelID(AppModelId);
+        var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
+        app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("pack://application:,,,/Style.xaml") });
+        ThemeManager.Initialize("system");
+
+#if PICTURES
+        if (args.Length == 2 && args[0] == "--pictures") return Pictures.WriteAll(app, args[1]);
+#endif
+
+        WorkFolder.Create();
+        try
+        {
+            SelfRemoteBridge.SetGlobalAppDirs(WorkFolder.FullPath, WorkFolder.FullPath);
+#if ANY_SERVER
+            if (ServerBlock.Apply() is not { } server)
+            {
+                System.Windows.MessageBox.Show(Texts.NoServer, Texts.ProgramName, MessageBoxButton.OK, MessageBoxImage.Information);
+                return 1;
+            }
+            var window = new HelpWindow(server.Host);
+#else
+            var window = new HelpWindow();
+#endif
+            using var controller = new HelpController(window);
+            window.Loaded += (_, _) => controller.Start();
+            return app.Run(window);
+        }
+        finally
+        {
+            WorkFolder.Delete();
+        }
+    }
+
+    private static void BringOtherToFront()
+    {
+        IntPtr other = FindWindow(null, Texts.ProgramName);
+        if (other == IntPtr.Zero) return;
+        ShowWindow(other, 9 /* restore */);
+        SetForegroundWindow(other);
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string title);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr window);
+}

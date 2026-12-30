@@ -1,0 +1,44 @@
+# SelfRemote auf Cloudflare: Anmeldung und Suche (/v1/*), Umweg (/relay), /ping, /health.
+# Veröffentlichen: npx wrangler deploy
+name = "selfremote-coord"
+main = "src/index.js"
+compatibility_date = "2025-03-01"
+workers_dev = true
+
+# Fehler ja, aber kein Protokoll der einzelnen Aufrufe (enthielte Internetadressen)
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "selfremote-coord-db"
+database_id = "91982b96-229f-4b0a-9706-ef50dd6d13d5"
+
+# Umweg für Verbindungen, die direkt nicht zustande kommen (src/relay.js).
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "relay-v1"
+new_sqlite_classes = ["RelayRoom"]
+
+# Anmeldungen je Internetadresse. Ein Gerät meldet sich alle 5 Minuten.
+[[ratelimits]]
+name = "REGISTER_LIMIT"
+namespace_id = "4102"
+simple = { limit = 20, period = 60 }
+
+# Alte Einträge täglich löschen
+[triggers]
+crons = ["17 3 * * *"]
+
+# Neue Relay-Verbindungen je Internetadresse
+[[ratelimits]]
+name = "RELAY_LIMIT"
+namespace_id = "4101"
+simple = { limit = 60, period = 60 }

@@ -1,0 +1,23 @@
+# Example:
+#   docker compose -f container/compose.example.yml up -d
+services:
+  selfremote:
+    image: ghcr.io/s3lfcod3r/selfremote:latest
+    container_name: selfremote
+    restart: unless-stopped
+    environment:
+      # SELFREMOTE_KEY: "" # only if you already have a key: its public half
+      # WEB_NETWORKS: 192.168.1.0/24 # who may open the web interface, default: private networks
+      # TRUSTED_PROXIES: 192.168.1.20 # only if your reverse proxy has a public address
+    ports:
+      - "8080:8080" # only for the reverse proxy, do not open it in the router
+      - "8081:8081" # web interface, only for your home network, never through the proxy
+    volumes:
+      - selfremote-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 100
+volumes:
+  selfremote-data:

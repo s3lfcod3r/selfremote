@@ -1,0 +1,27 @@
+name = "selfremote-relay-dev"
+main = "relay-dev.js"
+compatibility_date = "2025-03-01"
+
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "RelayRoom"
+
+[[migrations]]
+tag = "relay-v1"
+new_sqlite_classes = ["RelayRoom"]
+
+# Only for container/test/live.test.mjs. The database is a local file.
+[[d1_databases]]
+binding = "DB"
+database_name = "selfremote-dev"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+[[ratelimits]]
+name = "REGISTER_LIMIT"
+namespace_id = "1"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "RELAY_LIMIT"
+namespace_id = "2"
+simple = { limit = 60, period = 60 }

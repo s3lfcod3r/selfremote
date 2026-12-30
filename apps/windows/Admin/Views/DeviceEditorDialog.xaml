@@ -1,0 +1,178 @@
+<Window x:Class="SelfRemote.Views.DeviceEditorDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:views="clr-namespace:SelfRemote.Views"
+        Title="{DynamicResource L_editor_win_title}"
+        Width="496"
+        SizeToContent="Height"
+        WindowStartupLocation="CenterOwner"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{DynamicResource CardBg}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="0"
+                            ResizeBorderThickness="0"
+                            GlassFrameThickness="1"
+                            CornerRadius="12"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
+
+    <Border BorderBrush="{DynamicResource ControlBorder}"
+            BorderThickness="1"
+            CornerRadius="12"
+            Background="{DynamicResource CardBg}"
+            ClipToBounds="True">
+        <StackPanel>
+            <!-- Top Draggable Dialog Header -->
+            <Grid Background="{DynamicResource SubtleSurfaceBg}"
+                  MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Margin="22,15,12,13">
+                    <TextBlock x:Name="DialogHeading"
+                               Text="{DynamicResource L_editor_add_heading}"
+                               FontSize="16.5"
+                               FontWeight="Bold"
+                               Foreground="{DynamicResource TextPrimary}" />
+                    <TextBlock Text="{DynamicResource L_editor_subtitle}"
+                               FontSize="11.5"
+                               Foreground="{DynamicResource TextSecondary}"
+                               Margin="0,2,0,0" />
+                </StackPanel>
+
+                <Button Grid.Column="1"
+                        VerticalAlignment="Top"
+                        Style="{StaticResource WindowCloseBtnStyle}"
+                        ToolTip="{DynamicResource L_btn_close}"
+                        Click="CancelBtn_Click">
+                    <Canvas Width="10" Height="10">
+                        <Path Data="M 0.5,0.5 L 9.5,9.5 M 9.5,0.5 L 0.5,9.5"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.3" />
+                    </Canvas>
+                </Button>
+            </Grid>
+
+            <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+            <!-- Form Body -->
+            <StackPanel Margin="22,18,22,20">
+                <TextBlock Text="{DynamicResource L_editor_alias_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                <TextBox x:Name="AliasBox"
+                         Style="{StaticResource RoundedTextBoxStyle}"
+                         views:UiAssist.Placeholder="{DynamicResource L_editor_alias_ph}"
+                         ToolTip="{DynamicResource L_editor_alias_ph}"
+                         Margin="0,0,0,12" />
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="92" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="{DynamicResource L_editor_target_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                        <views:SmartTargetTextBox x:Name="TargetBox"
+                                                  Style="{StaticResource RoundedTextBoxStyle}"
+                                                  views:UiAssist.Placeholder="{DynamicResource L_editor_target_ph}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="{DynamicResource L_editor_port_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                        <TextBox x:Name="PortBox"
+                                 Text="39481"
+                                 FontFamily="{StaticResource MonoFont}"
+                                 Style="{StaticResource RoundedTextBoxStyle}" />
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="12" />
+                        <ColumnDefinition Width="128" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Visibility="Collapsed">
+                        <TextBlock Text="{DynamicResource L_editor_pw_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <PasswordBox x:Name="PasswordSecureBox"
+                                         Grid.Column="0"
+                                         FontFamily="{StaticResource MonoFont}"
+                                         Style="{StaticResource RoundedPasswordBoxStyle}"
+                                         PasswordChanged="PasswordSecureBox_PasswordChanged" />
+                            <TextBox x:Name="PasswordBox"
+                                     Grid.Column="0"
+                                     Visibility="Collapsed"
+                                     FontFamily="{StaticResource MonoFont}"
+                                     Style="{StaticResource RoundedTextBoxStyle}"
+                                     views:UiAssist.Placeholder="{DynamicResource L_editor_pw_ph}"
+                                     TextChanged="PasswordBox_TextChanged" />
+                            <Button x:Name="ToggleDialogPwEyeBtn"
+                                    Grid.Column="2"
+                                    Content="👁"
+                                    ToolTip="{DynamicResource L_home_partner_pin_eye_tip}"
+                                    Padding="9,5"
+                                    FontSize="12"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Click="ToggleDialogPwEyeBtn_Click" />
+                        </Grid>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="0" Grid.ColumnSpan="3">
+                        <TextBlock Text="{DynamicResource L_editor_group_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                        <ComboBox x:Name="GroupCombo"
+                                  Height="35"
+                                  VerticalContentAlignment="Center"
+                                  IsEditable="True" />
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Text="{DynamicResource L_editor_notes_label}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,5" />
+                <TextBox x:Name="NotesBox"
+                         Style="{StaticResource RoundedTextBoxStyle}"
+                         views:UiAssist.Placeholder="{DynamicResource L_editor_notes_ph}"
+                         Margin="0,0,0,14" />
+
+                <CheckBox x:Name="FavoriteCheck"
+                          Style="{StaticResource ModernToggleSwitchStyle}"
+                          Content="{DynamicResource L_editor_favorite_chk}"
+                          Foreground="{DynamicResource TextPrimary}"
+                          FontSize="12.5"
+                          Margin="0,0,0,18" />
+
+                <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,0,0,16" />
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="{DynamicResource L_btn_cancel}"
+                            IsCancel="True"
+                            Style="{StaticResource SecondaryButtonStyle}"
+                            MinWidth="88"
+                            Padding="14,7"
+                            Margin="0,0,10,0"
+                            Click="CancelBtn_Click" />
+                    <Button x:Name="SaveBtn"
+                            Content="{DynamicResource L_editor_save_btn}"
+                            IsDefault="True"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            MinWidth="108"
+                            Padding="16,7"
+                            Click="SaveBtn_Click" />
+                </StackPanel>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>

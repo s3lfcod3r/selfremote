@@ -1,0 +1,13 @@
+*
+!LICENSE
+!container/package.json
+!container/package-lock.json
+!container/src
+!worker/package.json
+!worker/src
+!container/web
+container/web/pkg
+!proto
+!crates/selfremote-web
+crates/selfremote-web/target
+!crates/selfremote-core/src/transport/delivery.rs

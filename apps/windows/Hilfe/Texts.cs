@@ -1,0 +1,86 @@
+using System.Globalization;
+
+namespace SelfRemote.Hilfe;
+
+/// German on German computers, English everywhere else.
+internal static class Texts
+{
+    private static readonly bool German =
+        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("de", StringComparison.OrdinalIgnoreCase);
+
+    private static string Pick(string german, string english) => German ? german : english;
+
+    public static string ProgramName => Pick("SelfRemote Hilfe", "SelfRemote Help");
+    public static string Minimize => Pick("Minimieren", "Minimize");
+    public static string Close => Pick("Schließen", "Close");
+
+    public static string HelpFrom => Pick("Hilfe über", "Help through");
+    public static string NoServer => Pick(
+        "Dieses Programm weiß nicht, zu wem es gehört. Lade es noch einmal von der Seite herunter, die dir die helfende Person genannt hat.",
+        "This program does not know who it belongs to. Download it again from the page the person helping you told you about.");
+
+    public static string YourNumber => Pick("Deine Nummer", "Your number");
+    public static string Trust => Pick(
+        "Gib die Nummer nur jemandem, den du kennst und dem du vertraust.",
+        "Only give this number to someone you know and trust.");
+    public static string TrustText => Pick(
+        "Microsoft, deine Bank oder die Polizei rufen nie an, um auf deinen Computer zu kommen.",
+        "Microsoft, your bank or the police never call you to get into your computer.");
+    public static string CopyNumber => Pick("Nummer kopieren", "Copy number");
+    public static string Copied => Pick("Kopiert", "Copied");
+    public static string FetchingNumber => Pick("Deine Nummer wird geholt …", "Getting your number …");
+    public static string Ready => Pick(
+        "Bereit. Lies die Nummer am Telefon vor. Eine Verbindung gibt es erst, wenn du sie erlaubst. Schließt du das Fenster, ist alles aus.",
+        "Ready. Read the number out on the phone. Nobody can connect until you allow it. Closing this window ends everything.");
+
+    public static string AskTitle => Pick("Fernhilfe erlauben?", "Allow remote help?");
+    public static string AskText => Pick(
+        "Sprichst du gerade mit der Person, die dir helfen soll? Nur dann erlauben.",
+        "Are you talking to the person who is meant to help you right now? Only then allow it.");
+    public static string Control => Pick("Sehen und steuern", "View and control");
+    public static string ControlText => Pick("Maus und Tastatur sind freigegeben", "Mouse and keyboard are shared");
+    public static string ViewOnly => Pick("Nur zusehen", "View only");
+    public static string ViewOnlyText => Pick("Nur der Bildschirm ist zu sehen", "Only the screen can be seen");
+    public static string Decline => Pick("Ablehnen", "Decline");
+    public static string Allow => Pick("Erlauben", "Allow");
+
+    public static string Running => Pick("Fernhilfe läuft", "Remote help is running");
+    public static string Interrupted => Pick("Kurz unterbrochen", "Interrupted");
+    public static string InterruptedText => Pick(
+        "Dieselbe Person kann noch zwei Minuten lang zurückkommen. Mit „Beenden“ verhinderst du das.",
+        "The same person can come back for two more minutes. Choose “End” to prevent that.");
+    public static string End => Pick("Beenden", "End");
+    public static string Fold => Pick("Kleiner machen", "Make smaller");
+    public static string Unfold => Pick("Größer machen", "Make bigger");
+    public static string Move => Pick("Zum Verschieben ziehen", "Drag to move");
+    public static string ShareInput => Pick("Maus und Tastatur freigeben", "Share mouse and keyboard");
+    public static string FilesOpen => Pick("Deine Dateien sind gerade geöffnet", "Your files are open right now");
+    public static string TerminalOpen => Pick("Die Befehlszeile wird gerade benutzt", "The command line is in use right now");
+
+    public static string Ended => Pick("Verbindung beendet", "Connection ended");
+    public static string Declined => Pick("Anfrage abgelehnt", "Request declined");
+    public static string EndedText => Pick(
+        "Niemand hat mehr Zugriff auf deinen Computer. Die alte Nummer gilt nicht mehr.",
+        "Nobody has access to your computer any more. The old number no longer works.");
+    public static string Free => Pick("SelfRemote ist kostenlos und ohne Werbung.", "SelfRemote is free and has no ads.");
+    public static string Coffee => Pick("Mit einem Kaffee unterstützen", "Support it with a coffee");
+    public static string NewNumber => Pick("Neue Nummer anzeigen", "Show a new number");
+
+    public static string Offline => Pick("Kein Internet", "No internet");
+    public static string OfflineText => Pick(
+        "Prüfe dein WLAN oder Netzwerkkabel. Deine Nummer erscheint, sobald die Verbindung wieder da ist.",
+        "Check your Wi-Fi or network cable. Your number appears as soon as the connection is back.");
+    public static string Refused => Pick("Gerade keine Nummer möglich", "No number available right now");
+    public static string RefusedText => Pick(
+        "Der Dienst antwortet, vergibt aber gerade keine Nummer. Versuche es in ein paar Minuten noch einmal.",
+        "The service responds but is not handing out numbers right now. Try again in a few minutes.");
+    public static string TryAgain => Pick("Noch einmal versuchen", "Try again");
+
+    public static string ForeignFile => Pick(
+        "Neben dem Programm liegt die Datei „BCrypt.dll“. Sie gehört nicht dazu und könnte schädlich sein. Verschiebe SelfRemote Hilfe in einen leeren Ordner und öffne es dort.",
+        "There is a file called “BCrypt.dll” next to the program. It does not belong to it and could be harmful. Move SelfRemote Help to an empty folder and open it there.");
+
+    public static string StartFailed => Pick(
+        "SelfRemote Hilfe konnte nicht starten. Lade das Programm neu herunter und öffne es noch einmal.",
+        "SelfRemote Help could not start. Download the program again and open it once more.");
+}
