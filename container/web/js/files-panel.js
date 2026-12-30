@@ -217,7 +217,20 @@ export class FilesPanel {
   #drawMoves() {
     const box = this.#o.box.querySelector(".laeuft");
     if (!box) return;
-    box.innerHTML = String(html`${this.#moves.jobs.map((m) => html`<div class="li"><span class="grow wrap">${m.name}<progress max="${Math.max(m.total, 1)}" value="${m.done}"></progress></span>
-      <small class="num">${bytes(m.done)} von ${bytes(m.total)}</small><button class="ibtn" data-d="cancel" data-i="${m.id}" aria-label="${m.name} abbrechen">${icon("x")}</button></div>`)}`);
+    const jobs = this.#moves.jobs;
+    const ids = jobs.map((m) => m.id).join(" ");
+    // Only drawn anew when the list changes: a click on a button that is replaced meanwhile gets lost.
+    if (box.dataset.ids !== ids) {
+      box.dataset.ids = ids;
+      box.innerHTML = String(html`${jobs.map((m) => html`<div class="li"><span class="grow wrap">${m.name}<progress></progress></span>
+      <small class="num"></small><button class="ibtn" data-d="cancel" data-i="${m.id}" aria-label="${m.name} abbrechen">${icon("x")}</button></div>`)}`);
+    }
+    jobs.forEach((m, i) => {
+      const line = box.children[i];
+      const bar = line.querySelector("progress");
+      bar.max = Math.max(m.total, 1);
+      bar.value = m.done;
+      line.querySelector(".num").textContent = `${bytes(m.done)} von ${bytes(m.total)}`;
+    });
   }
 }
