@@ -9,7 +9,7 @@ use iroh::{endpoint::presets, Endpoint, RelayConfig, RelayMap, RelayMode, RelayU
 use selfremote_core::{
     consent::{ConsentGate, Permission, Phase},
     identity::DeviceIdentity,
-    protocol::{pb::control_envelope::Payload, VideoCodec, VideoFrame, VIDEO_FLAG_KEYFRAME},
+    protocol::{pb::{control_envelope::Payload, ControlEnvelope}, VideoCodec, VideoFrame, VIDEO_FLAG_KEYFRAME},
     transport::{accept_iroh_session, init_crypto, PeerSession},
     wan::{wan_quic_config, PinRateLimiter, ALPN_SELFREMOTE},
 };
@@ -257,6 +257,11 @@ fn main() {
                     Some(Payload::WebrtcSignal(_)) | None => {}
                     // The person on this side ends the session.
                     Some(Payload::TextCommit(t)) if t.text == "ende" => talking.close(),
+                    // Everything said in the browser comes back.
+                    Some(Payload::Voice(voice)) => {
+                        let echo = ControlEnvelope { seq: message.seq, payload: Some(Payload::Voice(voice)) };
+                        let _ = talking.try_send_control(&echo);
+                    }
                     Some(other) => println!("input moves={moves} {other:?}"),
                 }
             }

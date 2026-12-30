@@ -44,13 +44,14 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - **One file**, no installation, no account
 - Shows a **number for exactly one session** — afterwards it is worthless
 - The person chooses **View and control** or **View only**, can take control back and can **end** the session at any time
+- **Talk to each other**: everybody switches on only their own microphone, both are off at first
 - Leaves **no settings and no log** on the computer
 - **Cannot control anybody** — that part is not built in
 
 **📺 Help app for Android** (phone, tablet, TV box)
 - Same number, same **Allow** — works with fingers and with a remote control
 - **Viewing** works at once; for **controlling**, the app leads through the one switch Android asks for and turns it off again after the session
-- Receives text and files, but gives **no access to files, sound or a command line**
+- Receives text and files, lets you **talk to each other**, but gives **no access to files, sound or a command line**
 - Protected content (banking apps, films) stays black — Android decides that
 
 **🖥️ Admin program for Windows**
@@ -263,13 +264,14 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - **Eine Datei**, keine Installation, kein Konto
 - Zeigt eine **Nummer für genau eine Sitzung** — danach ist sie wertlos
 - Die Person wählt **Sehen und steuern** oder **Nur zusehen**, kann die Steuerung zurücknehmen und die Sitzung jederzeit **beenden**
+- **Miteinander sprechen**: Jeder schaltet nur sein eigenes Mikrofon ein, beide sind anfangs aus
 - Hinterlässt **keine Einstellungen und kein Protokoll** auf dem Computer
 - **Kann niemanden steuern** — dieser Teil ist nicht eingebaut
 
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)
 - Gleiche Nummer, gleiches **Erlauben** — mit dem Finger und mit der Fernbedienung bedienbar
 - **Zusehen** klappt sofort; zum **Steuern** führt die App durch den einen Schalter, den Android verlangt, und schaltet ihn nach der Sitzung wieder aus
-- Empfängt Text und Dateien, gibt aber **keinen Zugriff auf Dateien, Ton oder eine Befehlszeile**
+- Empfängt Text und Dateien, lässt euch **miteinander sprechen**, gibt aber **keinen Zugriff auf Dateien, Ton oder eine Befehlszeile**
 - Geschützte Inhalte (Banking-Apps, Filme) bleiben schwarz — das bestimmt Android
 
 **🖥️ Admin-Programm für Windows**
