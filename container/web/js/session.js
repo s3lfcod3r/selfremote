@@ -3,7 +3,7 @@
 import { tell } from "./api.js";
 import { FilesPanel } from "./files-panel.js";
 import { RemoteInput } from "./input.js";
-import { isUnsteady, RTT_SAMPLES } from "./line.js";
+import { answerTimes, isUnsteady } from "./line.js";
 import { html, icon } from "./markup.js";
 import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
 import { keepScreenOn, qualityMessage, readQuality, saveQuality } from "./settings.js";
@@ -282,7 +282,7 @@ export class Session {
 
   #showLink(link) {
     this.#link = link;
-    this.#times = link?.rttMs ? [...this.#times, link.rttMs].slice(-RTT_SAMPLES) : [];
+    this.#times = answerTimes(this.#times, link?.rttMs, this.#decoder?.fps ?? 0);
     if (!this.isOpen) return;
     this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode]
       ? LINKS[link.mode] + (isUnsteady(this.#times) ? ", Leitung schwankt" : "") : "Verbindung wird aufgebaut";

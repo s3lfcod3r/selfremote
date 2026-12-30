@@ -18,6 +18,19 @@ export function freeName(name, taken) {
   return free;
 }
 
+/** The name is new, see freeName, so a file that did not arrive can go again. */
+async function fileTarget(folder, name) {
+  const stream = await (await folder.getFileHandle(name, { create: true })).createWritable();
+  return {
+    write: (chunk) => stream.write(chunk),
+    close: () => stream.close(),
+    abort: async () => {
+      await stream.abort();
+      await folder.removeEntry(name);
+    },
+  };
+}
+
 /** Collects a download in memory and hands it to the browser. */
 function memoryTarget(name) {
   const chunks = [];
@@ -121,7 +134,7 @@ export class Transfers {
   }
   async #fetch({ path, size }, folder, name) {
     if (!folder && size > MAX_BYTES) throw new RangeError(name);
-    const target = folder ? await (await folder.getFileHandle(name, { create: true })).createWritable() : memoryTarget(name);
+    const target = folder ? await fileTarget(folder, name) : memoryTarget(name);
     return this.#job(name, size, async (id) => {
       if (!(await this.ask({ op: "download", transfer_id: id, path, offset: 0 })).ok) this.#end(id, false);
     }, target);

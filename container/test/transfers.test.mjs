@@ -1,7 +1,7 @@
 // Moving files between the two computers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isUnsteady } from "../web/js/line.js";
+import { answerTimes, isUnsteady } from "../web/js/line.js";
 import { freeName, MAX_BYTES, Transfers } from "../web/js/transfers.js";
 
 const base64 = (text) => Buffer.from(text).toString("base64");
@@ -12,6 +12,7 @@ function folderHandle(name, inside = {}) {
   return {
     kind: "directory", name, items,
     async *values() { yield* items.values(); },
+    async removeEntry(key) { items.delete(key); },
     async getDirectoryHandle(key) { return items.get(key) ?? items.set(key, folderHandle(key)).get(key); },
     async getFileHandle(key) { return items.get(key) ?? items.set(key, fileHandle(key, "")).get(key); },
   };
@@ -95,7 +96,8 @@ test("a cancelled or broken download leaves no half file behind and the next one
     while (!moves.jobs.length) await new Promise((done) => setTimeout(done));
     stop();
     await failed;
-    assert.equal(target.items.get("a.txt").aborted, true);
+    await new Promise((done) => setTimeout(done));
+    assert.equal(target.items.has("a.txt"), false);
     assert.deepEqual(moves.jobs, []);
   }
   await moves.sendFile(new File(["x"], "x.txt"), "C:\\Ziel");
@@ -113,4 +115,12 @@ test("only a line with uneven answers counts as unsteady", () => {
   assert.equal(isUnsteady([2, 3, 3, 5, 8, 10, 22, 30, 43, 49, 71]), true);
   assert.equal(isUnsteady([80, 82, 81, 85, 80, 90, 84, 83, 81]), false, "far away is not unsteady");
   assert.equal(isUnsteady([2, 2, 2, 3, 2, 2, 3, 2, 2, 90]), false, "one spike");
+});
+
+test("a still picture does not make the line look unsteady", () => {
+  const dozing = [4, 66, 115, 5, 90, 60, 4, 110, 70, 100];
+  const seen = (fps) => dozing.reduce((times, rtt) => answerTimes(times, rtt, fps), []);
+  assert.equal(isUnsteady(seen(0)), false);
+  assert.equal(isUnsteady(seen(4)), true);
+  assert.deepEqual(answerTimes([5, 6], 0, 30), []);
 });
