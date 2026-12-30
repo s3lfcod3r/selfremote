@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## 1.3.1 and server 0.6.1 · December 2026
+- 🇬🇧 **You see why nothing happens** – when the other person has only allowed watching, or the switch for control is still off on an Android device, the browser now says so. The help app for Android shows by itself how to lift the block Android puts on that switch.
+- 🇩🇪 **Du siehst, warum nichts passiert** – darfst du nur zusehen oder ist auf einem Android-Gerät der Schalter fürs Bedienen noch aus, steht das jetzt im Browser. Die Hilfe-App für Android zeigt von selbst, wie man die Sperre von Android für diesen Schalter aufhebt.
+
 ## Server 0.6.0 · December 2026
 - 🇬🇧 **Your own server from GHCR** – the container is now available ready-made as `ghcr.io/s3lfcod3r/selfremote`, with a template for Unraid. Updates come with one click.
 - 🇩🇪 **Eigener Server von GHCR** – den Container gibt es jetzt fertig als `ghcr.io/s3lfcod3r/selfremote`, mit einer Vorlage für Unraid. Updates kommen mit einem Klick.

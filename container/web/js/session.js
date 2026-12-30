@@ -15,6 +15,7 @@ const CODEC = { h264: 1, hevc: 2 };
 const MAX_FPS = 60;
 const ANSWER_MS = 25_000; // until the other computer reacts at all
 const REPORT_MS = 30_000;
+const STATE_MS = 2_000;
 const RESUME_MS = 120_000; // the other computer waits just as long
 const RETRY_MS = [500, 1000, 2000, 4000];
 const MAX_CLIPBOARD_LEN = 1024 * 1024;
@@ -24,6 +25,10 @@ const CURSORS = {
   open_hand: "grab", closed_hand: "grabbing", crosshair: "crosshair",
 };
 const LINKS = { p2p_lan: "Direkt verbunden", p2p_wan: "Direkt verbunden", relay: "Über deinen Server" };
+
+export const watchOnlyText = (os) => /android/i.test(os ?? "")
+  ? "Du kannst gerade nur zusehen. Auf dem anderen Gerät ist das Bedienen noch nicht eingeschaltet: dort „SelfRemote Hilfe“ öffnen und den Schritten folgen."
+  : "Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt und kann es im Hilfe-Programm einschalten.";
 
 export class SessionError extends Error {}
 
@@ -171,6 +176,7 @@ export class Session {
     const isAndroid = /android/i.test(this.#host.os ?? "");
     box.innerHTML = String(html`<div class="ses"><div class="tools"><span class="wer">${name}</span><span class="grow"></span>
       ${tool("sound", "vol", "Ton", true)}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${tool("keys", "kb", "Tasten und Bild")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
+      <p class="nur-sehen" role="status" hidden></p>
       <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
       <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
       <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div><div class="term" hidden></div></div><aside class="pan" aria-label="Dateien" hidden></aside></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
@@ -198,7 +204,8 @@ export class Session {
     keepScreenOn(this.#listeners.signal);
     this.#sound.setEnabled(true);
     this.#send({ type: "audio_control", enabled: true, mute_host: false });
-    this.#timers = [setInterval(() => this.#showNumbers(), 1000), setInterval(() => this.#report(false), REPORT_MS)];
+    this.#timers = [setInterval(() => this.#showNumbers(), 1000), setInterval(() => this.#report(false), REPORT_MS),
+      setInterval(() => this.#send({ type: "ask_host_state" }), STATE_MS)];
     this.#showLink(this.#link);
     this.#report(false);
     this.input.focus();
@@ -240,7 +247,15 @@ export class Session {
       navigator.clipboard.writeText(event.text).catch(() => {});
     }
     if (event.type === "cursor") this.#showCursor(event);
+    if (event.type === "host_state") this.#showControl(event.can_control);
     if (event.type === "start_session_resp" && !event.ok) this.#options.toast("Der andere Computer zeigt kein Bild");
+  }
+  /** Older help programs always say yes. */
+  #showControl(isAllowed) {
+    const hint = this.#box.querySelector(".nur-sehen");
+    if (hint.hidden === isAllowed) return;
+    hint.hidden = isAllowed;
+    hint.textContent = isAllowed ? "" : watchOnlyText(this.#host.os);
   }
   #showCursor({ kind, png_b64: png, hotspot_x: x, hotspot_y: y }) {
     this.input?.showCursor(kind);

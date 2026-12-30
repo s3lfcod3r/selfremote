@@ -299,6 +299,8 @@ enum OutgoingControlCmd {
     Pong {
         timestamp_us: u64,
     },
+    /// Asks whether mouse and keyboard reach the other device.
+    AskHostState,
     WebrtcSignal {
         kind: i32,
         #[serde(default)]
@@ -551,6 +553,9 @@ fn cmd_json_to_envelope(cmd_json: &str) -> Result<pb::ControlEnvelope, String> {
         OutgoingControlCmd::Pong { timestamp_us } => {
             pb::control_envelope::Payload::Pong(pb::Pong { timestamp_us })
         }
+        OutgoingControlCmd::AskHostState => {
+            pb::control_envelope::Payload::DiagProbeReq(pb::DiagProbeRequest::default())
+        }
         OutgoingControlCmd::WebrtcSignal {
             kind,
             sdp_or_candidate,
@@ -751,6 +756,9 @@ enum IncomingControlEventJson {
     Pong {
         timestamp_us: u64,
     },
+    HostState {
+        can_control: bool,
+    },
     WebrtcSignal {
         kind: i32,
         sdp_or_candidate: String,
@@ -922,6 +930,9 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
         },
         Some(pb::control_envelope::Payload::Pong(p)) => IncomingControlEventJson::Pong {
             timestamp_us: p.timestamp_us,
+        },
+        Some(pb::control_envelope::Payload::DiagProbeResp(r)) => IncomingControlEventJson::HostState {
+            can_control: r.has_input_permission,
         },
         Some(pb::control_envelope::Payload::WebrtcSignal(ws)) => {
             IncomingControlEventJson::WebrtcSignal {
@@ -1792,6 +1803,13 @@ impl BrowserSession {
 mod interop_tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_question_about_the_host_asks_for_no_test_data() {
+        let env = cmd_json_to_envelope(r#"{"type":"ask_host_state"}"#).unwrap();
+        let Some(pb::control_envelope::Payload::DiagProbeReq(req)) = env.payload else { panic!() };
+        assert_eq!(req.echo_bytes, 0);
+    }
 
     #[test]
     fn relay_delivery_uses_framed_control_without_keeping_the_writer_alive() {

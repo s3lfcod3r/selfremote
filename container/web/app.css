@@ -102,6 +102,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 a.btn{color:inherit;text-decoration:none}a.btn.pri{color:#05110d}
 .spin.small{width:18px;height:18px;border-width:2px}
 .ses{height:100%;background:var(--self-bg-1);position:relative}
+.nur-sehen{margin:0;padding:9px 16px;font-size:14px;color:var(--self-text);background:var(--self-bg-2);border-bottom:1px solid var(--self-line);border-left:3px solid var(--self-yellow)}
 .vp{background:#05080b;overflow:hidden}
 .screen{flex:1;min-height:0;width:100%;object-fit:contain;display:block;outline:0;touch-action:none}
 .keys{pointer-events:none;position:absolute;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;font-size:16px}

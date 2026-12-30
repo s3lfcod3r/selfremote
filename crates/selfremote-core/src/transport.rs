@@ -655,6 +655,34 @@ fn diag_echo_pattern_512k() -> &'static [u8] {
     })
 }
 
+/// What this host is and allows right now. Input counts only while the person has granted control.
+fn diag_probe_answer(
+    seq: u32,
+    req: &pb::DiagProbeRequest,
+    host_diag: &std::sync::RwLock<HostDiagSnapshot>,
+    consent: Option<&Arc<ConsentGate>>,
+) -> pb::ControlEnvelope {
+    let echo_len = (req.echo_bytes as usize).min(512 * 1024);
+    let snap = host_diag.read().map(|g| g.clone()).unwrap_or_default();
+    pb::ControlEnvelope {
+        seq,
+        payload: Some(pb::control_envelope::Payload::DiagProbeResp(pb::DiagProbeResponse {
+            probe_id: req.probe_id,
+            client_send_us: req.client_send_us,
+            host_os: snap.host_os,
+            host_name: snap.host_name,
+            active_streams: snap.active_streams,
+            target_fps: snap.target_fps,
+            dynamic_res_enabled: snap.dynamic_res_enabled,
+            has_screen_permission: snap.has_screen_permission,
+            has_input_permission: snap.has_input_permission && consent.is_none_or(|gate| gate.has_control()),
+            downlink_payload: if echo_len == 0 { Vec::new() } else { diag_echo_pattern_512k()[..echo_len].to_vec() },
+            host_nat_type: snap.host_nat_type,
+            host_has_ipv6: snap.host_has_ipv6,
+        })),
+    }
+}
+
 // A completed sub-millisecond probe is common on a fast local connection.
 // Keep the full duration precision instead of reporting it as zero bandwidth.
 fn burst_mbps(bytes: usize, elapsed: Duration) -> f64 {
@@ -2337,6 +2365,13 @@ fn spawn_session_loops(
                     env = dispatch_rx.recv() => env,
                 };
                 let Some(mut env) = received else { break };
+                // Over QUIC the reader answers, this one came through WebRTC.
+                if let Some(pb::control_envelope::Payload::DiagProbeReq(req)) = &env.payload {
+                    if let Ok(framed) = encode_control(&diag_probe_answer(env.seq, req, &diag_ref, consent.as_ref())) {
+                        let _ = reply_tx.send((framed, false)).await;
+                    }
+                    continue;
+                }
                 if let Some(gate) = &consent {
                     env.payload = env.payload.and_then(|p| gate.filter_inbound(p));
                     if env.payload.is_none() {
@@ -2834,6 +2869,7 @@ fn spawn_session_loops(
     let ctrl_out_tx_blob = ctrl_out_tx.clone();
     let ctrl_in_tx_for_diag = ctrl_in_tx.clone();
     let host_diag_for_rx = Arc::clone(&host_diag);
+    let consent_for_rx = consent.clone();
     let diag_waiters_for_rx = Arc::clone(&diag_waiters);
     let bridge_for_ctrl_rx = Arc::clone(&webrtc_bridge);
     let hold_for_ctrl_rx = Arc::clone(&webrtc_hold_until);
@@ -2895,35 +2931,7 @@ fn spawn_session_loops(
                             continue;
                         }
                         Some(pb::control_envelope::Payload::DiagProbeReq(req)) => {
-                            let echo_len = (req.echo_bytes as usize).min(512 * 1024);
-                            let payload_bytes = if echo_len == 0 {
-                                Vec::new()
-                            } else {
-                                diag_echo_pattern_512k()[..echo_len].to_vec()
-                            };
-                            let snap = host_diag_for_rx
-                                .read()
-                                .map(|g| g.clone())
-                                .unwrap_or_default();
-                            let resp_env = pb::ControlEnvelope {
-                                seq: env.seq,
-                                payload: Some(pb::control_envelope::Payload::DiagProbeResp(
-                                    pb::DiagProbeResponse {
-                                        probe_id: req.probe_id,
-                                        client_send_us: req.client_send_us,
-                                        host_os: snap.host_os,
-                                        host_name: snap.host_name,
-                                        active_streams: snap.active_streams,
-                                        target_fps: snap.target_fps,
-                                        dynamic_res_enabled: snap.dynamic_res_enabled,
-                                        has_screen_permission: snap.has_screen_permission,
-                                        has_input_permission: snap.has_input_permission,
-                                        downlink_payload: payload_bytes,
-                                        host_nat_type: snap.host_nat_type,
-                                        host_has_ipv6: snap.host_has_ipv6,
-                                    },
-                                )),
-                            };
+                            let resp_env = diag_probe_answer(env.seq, req, &host_diag_for_rx, consent_for_rx.as_ref());
                             if let Ok(encoded) = encode_control(&resp_env) {
                                 let tx = ctrl_in_tx_for_diag.clone();
                                 let framed = Bytes::from(encoded);
