@@ -3,9 +3,11 @@
 import { tell } from "./api.js";
 import { FilesPanel } from "./files-panel.js";
 import { RemoteInput } from "./input.js";
+import { isUnsteady, RTT_SAMPLES } from "./line.js";
 import { html, icon } from "./markup.js";
 import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
 import { keepScreenOn, qualityMessage, readQuality, saveQuality } from "./settings.js";
+import { splitter } from "./splitter.js";
 import { TerminalPanel } from "./terminal-panel.js";
 import { BrowserClient } from "./transport.js";
 
@@ -51,6 +53,7 @@ export class Session {
   #isOver = false;
   #window = DESKTOP_WINDOW;
   #link = null;
+  #times = [];
   #host = {};
   #box = null;
   #hevc = false;
@@ -179,7 +182,7 @@ export class Session {
       <p class="nur-sehen" role="status" hidden></p>
       <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
       <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
-      <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div><div class="term" hidden></div></div><aside class="pan" aria-label="Dateien" hidden></aside></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
+      <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div></div><div class="teiler" role="separator" aria-orientation="vertical" aria-label="Breite der Befehlszeile" tabindex="0" hidden></div><div class="term" hidden></div><section class="dateien" aria-label="Dateien" hidden></section></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
       <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
     const canvas = box.querySelector("canvas");
     this.#startPicture(canvas);
@@ -196,8 +199,9 @@ export class Session {
       windowId: () => this.#window, size: () => [this.#decoder.logicalWidth, this.#decoder.logicalHeight],
     });
     const { toast } = this.#options;
-    this.files = new FilesPanel({ box: box.querySelector(".pan"), client: { sendFileTransfer: (...file) => this.#client.sendFileTransfer(...file) }, send: this.#send, toast });
+    this.files = new FilesPanel({ box: box.querySelector(".dateien"), name, client: { sendFileTransfer: (...file) => this.#client.sendFileTransfer(...file) }, send: this.#send, toast });
     this.terminal = new TerminalPanel({ box: box.querySelector(".term"), send: this.#send });
+    splitter(box.querySelector(".teiler"), box.querySelector(".sb"));
     box.querySelector(".ses").addEventListener("click", this.#onTool, { signal: this.#listeners.signal });
     // Closing the page is a goodbye, switching to another app is not.
     window.addEventListener("pagehide", (e) => !e.persisted && this.end("ended"), { signal: this.#listeners.signal });
@@ -266,9 +270,11 @@ export class Session {
 
   #showLink(link) {
     this.#link = link;
+    this.#times = link?.rttMs ? [...this.#times, link.rttMs].slice(-RTT_SAMPLES) : [];
     if (!this.isOpen) return;
-    this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode] ?? "Verbindung wird aufgebaut";
-    this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] ? "" : "warn"}`;
+    this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode]
+      ? LINKS[link.mode] + (isUnsteady(this.#times) ? ", Leitung schwankt" : "") : "Verbindung wird aufgebaut";
+    this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] && !isUnsteady(this.#times) ? "" : "warn"}`;
     this.#box.querySelector("[data-rtt]").textContent = link?.rttMs ? `${link.rttMs} ms` : "";
   }
   #showNumbers() {
@@ -298,8 +304,14 @@ export class Session {
         this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
         button.setAttribute("aria-pressed", String(this.#hasSound));
         break;
-      case "files": if (toggle(find(".pan"))) await this.files.open(); break;
+      case "files": {
+        const isOpen = toggle(find(".dateien"));
+        find(".tools [data-s=files]").setAttribute("aria-pressed", String(isOpen));
+        if (isOpen) return this.files.open();
+        break;
+      }
       case "terminal":
+        find(".teiler").hidden = !find(".term").hidden;
         if (toggle(find(".term"))) return this.terminal.open();
         break;
       case "keys": return toggle(find(".menu"));

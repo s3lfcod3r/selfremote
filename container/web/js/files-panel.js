@@ -1,179 +1,223 @@
-// Files of the other computer: look through folders, download and send.
+// Files: this computer on the left, the other one on the right.
+import { canPickFolders, listFolder, mayUse, pickedFolders, pickFolder } from "./local-folders.js";
 import { bytes, html, icon } from "./markup.js";
+import { freeName, MAX_BYTES, Transfers } from "./transfers.js";
 
-const ANSWER_MS = 15_000;
-const MAX_BYTES = 1024 ** 3; // a file is held in memory on its way
-const STATE = { done: 0, failed: 3, cancelled: 4 };
 const PLACES = { home: "Eigener Ordner", desktop: "Desktop", downloads: "Downloads", documents: "Dokumente", root: "Computer" };
-const TOO_LARGE = "Über 1 GB geht nur mit dem Admin-Programm";
+const NOT_SHARED = "Das andere Gerät gibt diesen Ordner nicht frei.";
+const EMPTY = { path: "", up: null, entries: [], chosen: new Set(), note: "", isFolder: false };
 
-const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
-const newId = () => `web-${crypto.randomUUID()}`;
+const sorted = (entries) => [...entries].sort((a, b) => b.isDir - a.isDir || a.name.localeCompare(b.name, "de"));
+const shown = (path) => path.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
 
 export class FilesPanel {
   #o;
-  #next = 1;
-  #answers = new Map();
-  #moving = new Map(); // transfer -> { name, done, total, chunks }
-  #folder = null; // { path, parent, entries }, null shows the places
+  #moves;
+  #here = { ...EMPTY, trail: [] }; // trail: the picked folder and the way down from it
+  #there = EMPTY;
+  #folders = [];
   #places = [];
-  #separator = "\\";
-  #note = "";
+  #dragged = null;
+  #front = "there"; // on a small screen only one side is visible
 
   constructor(options) {
     this.#o = options;
-    options.box.addEventListener("click", (e) => this.#onClick(e));
-    options.box.addEventListener("change", (e) => this.#onChosen(e));
+    this.#moves = new Transfers({ send: options.send, sendFile: options.client.sendFileTransfer, onChange: () => this.#drawMoves() });
+    const { box } = options;
+    box.addEventListener("click", (e) => this.#onClick(e));
+    box.addEventListener("change", (e) => this.#onChange(e));
+    box.addEventListener("dragstart", (e) => this.#onDragStart(e));
+    box.addEventListener("dragover", (e) => this.#dropSide(e) && e.preventDefault());
+    box.addEventListener("drop", (e) => this.#onDrop(e));
+    box.addEventListener("dragend", () => (this.#dragged = null));
   }
   async open() {
-    if (!this.#places.length) await this.#load(null);
+    this.#draw();
+    if (canPickFolders()) this.#folders = await pickedFolders();
+    if (!this.#places.length) await this.#openThere(null);
     this.#draw();
   }
-  /** The line broke: nothing that was on its way arrives any more. */
   interrupt() {
-    const isBusy = this.#moving.size > 0;
-    this.#moving.clear();
-    this.#answers.forEach(({ done, timer }) => {
-      clearTimeout(timer);
-      done({ ok: false });
-    });
-    this.#answers.clear();
-    if (isBusy) this.#o.toast("Die Datei wurde nicht ganz übertragen. Starte sie noch einmal.");
-    if (this.#o.box.innerHTML) this.#draw();
+    if (this.#moves.jobs.length) this.#o.toast("Die Datei wurde nicht ganz übertragen. Starte sie noch einmal.");
+    this.#moves.stop();
   }
   close() {
-    this.#answers.forEach(({ timer }) => clearTimeout(timer));
-    this.#answers.clear();
-    this.#moving.clear();
+    this.#moves.stop();
   }
-
-  #ask(request) {
-    const id = this.#next++;
-    return new Promise((done) => {
-      const timer = setTimeout(() => {
-        this.#answers.delete(id);
-        done({ ok: false });
-      }, ANSWER_MS);
-      this.#answers.set(id, { done, timer });
-      this.#o.send({ type: "fs_req", req_id: id, ...request });
-    });
-  }
-  async #load(path) {
-    this.#note = "Wird geladen";
-    this.#draw();
-    const answer = await this.#ask(path === null ? { op: "get_roots" } : { op: "list_dir", path, show_hidden: false });
-    this.#note = answer.ok ? "" : "Das andere Gerät gibt diesen Ordner nicht frei.";
-    const result = answer.result_json ?? {};
-    if (answer.ok && path === null) {
-      this.#places = result.roots ?? [];
-      this.#separator = result.path_separator || "/";
-      this.#folder = null;
-    } else if (answer.ok) {
-      const entries = [...(result.entries ?? [])].sort((a, b) => b.is_dir - a.is_dir || a.name.localeCompare(b.name, "de"));
-      this.#folder = { path: result.path || path, parent: result.parent_path || null, entries };
-    }
-    this.#draw();
-  }
-
-  /** Returns true when the message was meant for this panel. */
   receive(event) {
-    if (event.type === "fs_response") {
-      const waiting = this.#answers.get(event.req_id);
-      clearTimeout(waiting?.timer);
-      this.#answers.delete(event.req_id);
-      waiting?.done(event);
-      return true;
-    }
-    if (event.type === "fs_transfer_progress") return this.#onProgress(event), true;
-    if (event.type === "fs_download_chunk") return this.#onChunk(event), true;
-    return false;
-  }
-  #onProgress({ transfer_id: id, state, transferred_bytes: done }) {
-    const moving = this.#moving.get(id);
-    if (!moving) return;
-    if (state === STATE.failed || state === STATE.cancelled) return this.#fail(id);
-    if (!moving.isDownload && state === STATE.done) {
-      this.#moving.delete(id);
-      this.#o.toast(`${moving.name} ist angekommen`);
-      if (this.#folder?.path === moving.folder) this.#load(moving.folder);
-    } else if (!moving.isDownload) this.#moving.set(id, { ...moving, done });
-    this.#draw();
-  }
-  #onChunk({ transfer_id: id, data_b64: data, total_bytes: total, done: isLast }) {
-    const moving = this.#moving.get(id);
-    if (!moving) return;
-    const chunk = fromBase64(data ?? "");
-    moving.chunks.push(chunk);
-    const done = moving.done + chunk.length;
-    if (done > MAX_BYTES) {
-      this.#o.send({ type: "fs_req", req_id: this.#next++, op: "cancel_transfer", transfer_id: id });
-      return this.#fail(id);
-    }
-    this.#moving.set(id, { ...moving, done, total });
-    if (isLast) {
-      this.#moving.delete(id);
-      this.#save(moving.name, moving.chunks);
-    }
-    this.#draw();
-  }
-  #save(name, chunks) {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob(chunks));
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-  }
-  #fail(id) {
-    const { name } = this.#moving.get(id) ?? {};
-    this.#moving.delete(id);
-    if (name) this.#o.toast(`${name} konnte nicht übertragen werden`);
-    this.#draw();
+    return this.#moves.receive(event);
   }
 
-  async #download({ name, path, size }) {
-    if (size > MAX_BYTES) return this.#o.toast(TOO_LARGE);
-    const id = newId();
-    this.#moving.set(id, { name, isDownload: true, done: 0, total: size, chunks: [] });
-    this.#draw();
-    const answer = await this.#ask({ op: "download", transfer_id: id, path, offset: 0 });
-    if (!answer.ok) this.#fail(id);
-  }
-  async #upload(file) {
-    if (file.size > MAX_BYTES) return this.#o.toast(TOO_LARGE);
-    const [id, folder] = [newId(), this.#folder.path];
-    this.#moving.set(id, { name: file.name, folder, done: 0, total: file.size });
-    this.#draw();
-    const path = folder.endsWith(this.#separator) ? folder + file.name : folder + this.#separator + file.name;
+  async #openThere(path) {
+    this.#there = { ...this.#there, note: "Wird geladen" };
+    this.#drawSide("there");
     try {
-      await this.#o.client.sendFileTransfer(id, path, file);
+      if (path === null) {
+        const answer = await this.#moves.ask({ op: "get_roots" });
+        if (!answer.ok) throw new Error("not shared");
+        this.#places = answer.result_json?.roots ?? [];
+        this.#moves.separator = answer.result_json?.path_separator || "/";
+        this.#there = EMPTY;
+      } else {
+        const { path: full, parent, entries } = await this.#moves.list(path);
+        this.#there = { ...EMPTY, chosen: new Set(), path: full, up: parent, entries: sorted(entries), isFolder: true };
+      }
     } catch {
-      this.#fail(id);
+      this.#there = { ...this.#there, note: NOT_SHARED };
+    }
+    this.#drawSide("there");
+  }
+  async #openHere(trail) {
+    try {
+      const entries = trail.length ? sorted(await listFolder(trail.at(-1))) : [];
+      this.#here = { ...EMPTY, chosen: new Set(), trail, path: trail.map(({ name }) => name).join(" / "), entries, isFolder: trail.length > 0 };
+    } catch {
+      this.#here = { ...this.#here, note: "Dieser Ordner lässt sich nicht öffnen." };
+    }
+    this.#drawSide("here");
+  }
+  async #pick() {
+    try {
+      const folder = await pickFolder();
+      if (!folder) return;
+      this.#folders = await pickedFolders();
+      await this.#openHere([folder]);
+    } catch {
+      this.#o.toast("Diesen Ordner gibt der Browser nicht frei. Nimm einen Ordner darin.");
     }
   }
 
-  #onClick({ target }) {
+  /** Copies entries to the other side, `from` is where they are now. */
+  async #copy(from, entries) {
+    const isSending = from === "here";
+    const target = isSending ? this.#there : this.#here;
+    if (!entries.length) return;
+    if (isSending && !target.isFolder) return this.#o.toast("Öffne rechts zuerst den Ordner, in den die Datei soll.");
+    const folder = this.#here.trail.at(-1);
+    if (!isSending && !folder && canPickFolders()) return this.#o.toast("Öffne links zuerst den Ordner, in den die Datei soll.");
+    if (!isSending && !folder && entries.some((e) => e.isDir)) return this.#o.toast("Dieser Browser kann nur einzelne Dateien holen.");
+    const taken = target.entries.map(({ name }) => name);
+    const work = entries.map((entry) => {
+      const name = freeName(entry.name, taken);
+      taken.push(name);
+      if (entry instanceof File) return this.#moves.sendFile(entry, target.path, name);
+      return isSending ? this.#moves.sendEntry(entry, target.path, name) : this.#moves.fetchEntry(entry, folder, name);
+    });
+    const failed = (await Promise.allSettled(work)).filter(({ status }) => status === "rejected");
+    this.#report(entries, failed);
+    if (isSending && this.#there.path === target.path) await this.#openThere(target.path);
+    if (!isSending && folder && this.#here.trail.at(-1) === folder) await this.#openHere(this.#here.trail);
+  }
+  #report(entries, failed) {
+    if (failed.some(({ reason }) => reason instanceof RangeError)) return this.#o.toast(`Dateien über ${bytes(MAX_BYTES)} gehen nur mit dem Admin-Programm`);
+    if (failed.length) return this.#o.toast(entries.length > 1 ? `${failed.length} von ${entries.length} wurden nicht übertragen` : `${entries[0].name} wurde nicht übertragen`);
+    this.#o.toast(entries.length > 1 ? `${entries.length} Einträge sind angekommen` : `${entries[0].name} ist angekommen`);
+  }
+  #side = (name) => (name === "here" ? this.#here : this.#there);
+  #chosen = (name) => this.#side(name).entries.filter((_, i) => this.#side(name).chosen.has(i));
+
+  async #onClick({ target }) {
     const { d: action, i } = target.closest("[data-d]")?.dataset ?? {};
-    if (action === "up") this.#folder.parent ? this.#load(this.#folder.parent) : this.#load(null);
-    if (action === "place") this.#load(this.#places[i].path);
-    if (action === "entry") this.#load(this.#folder.entries[i].path);
-    if (action === "get") this.#download(this.#folder.entries[i]);
+    const name = target.closest("[data-side]")?.dataset.side;
+    if (action === "front") {
+      this.#front = i;
+      this.#draw();
+    }
+    if (action === "send") await this.#copy("here", this.#chosen("here"));
+    if (action === "fetch") await this.#copy("there", this.#chosen("there"));
+    if (action === "cancel") this.#moves.cancel(i);
+    if (action === "pick") await this.#pick();
+    if (action === "place" && name === "there") await this.#openThere(this.#places[i].path);
+    if (action === "place" && name === "here" && (await mayUse(this.#folders[i]))) await this.#openHere([this.#folders[i]]);
+    if (action === "up" && name === "there") await this.#openThere(this.#there.up);
+    if (action === "up" && name === "here") await this.#openHere(this.#here.trail.slice(0, -1));
+    if (action === "entry" && name === "there") await this.#openThere(this.#there.entries[i].path);
+    if (action === "entry" && name === "here") await this.#openHere([...this.#here.trail, this.#here.entries[i].handle]);
   }
-  #onChosen({ target }) {
-    [...target.files].forEach((file) => this.#upload(file));
-    target.value = "";
+  #onChange({ target }) {
+    if (target.type === "file") {
+      const files = [...target.files];
+      target.value = "";
+      return this.#copy("here", files);
+    }
+    const side = this.#side(target.closest("[data-side]").dataset.side);
+    const i = Number(target.dataset.i);
+    if (target.checked) side.chosen.add(i);
+    else side.chosen.delete(i);
+    this.#drawArrows();
   }
+
+  #onDragStart(e) {
+    const row = e.target.closest?.("[data-row]");
+    if (!row) return;
+    const from = row.closest("[data-side]").dataset.side;
+    const chosen = this.#side(from).chosen;
+    const i = Number(row.dataset.row);
+    this.#dragged = { from, entries: chosen.has(i) ? this.#chosen(from) : [this.#side(from).entries[i]] };
+    e.dataTransfer.effectAllowed = "copy";
+    e.dataTransfer.setData("text/plain", "");
+  }
+  /** The side under the pointer when something can be dropped there. */
+  #dropSide({ target, dataTransfer }) {
+    const name = target.closest?.("[data-side]")?.dataset.side;
+    if (this.#dragged) return name && name !== this.#dragged.from ? name : null;
+    return name === "there" && dataTransfer.types.includes("Files") ? name : null;
+  }
+  #onDrop(e) {
+    if (!this.#dropSide(e)) return;
+    e.preventDefault();
+    const { from, entries } = this.#dragged ?? { from: "here", entries: [...e.dataTransfer.files] };
+    this.#dragged = null;
+    this.#copy(from, entries);
+  }
+
   #draw() {
-    const folder = this.#folder;
-    const place = (p, i) => html`<div class="li"><button class="open grow wrap" data-d="place" data-i="${i}">${PLACES[p.kind] ?? p.label}</button></div>`;
-    const entry = (e, i) => html`<div class="li">${e.is_dir
-      ? html`${icon("file")}<button class="open grow wrap" data-d="entry" data-i="${i}">${e.name}</button>`
-      : html`<span class="grow wrap">${e.name}<small>${bytes(e.size)}</small></span><button class="sm" data-d="get" data-i="${i}" aria-label="${e.name} herunterladen">${icon("down")}</button>`}</div>`;
-    const moving = [...this.#moving.values()].map((m) => html`<div class="li"><span class="grow wrap">${m.name}<small>${bytes(m.done)} von ${bytes(m.total)}</small><progress max="${Math.max(m.total, 1)}" value="${m.done}"></progress></span></div>`);
-    this.#o.box.innerHTML = String(html`<div class="row"><h2 class="grow">Dateien</h2><button class="ibtn" data-s="files" aria-label="Schließen">${icon("x")}</button></div>
-      ${folder && html`<p class="path">${folder.path.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""))}</p><button class="link" data-d="up">Zurück</button>`}
-      ${this.#note && html`<p class="dim">${this.#note}</p>`}
-      ${folder ? folder.entries.map(entry) : this.#places.map(place)}
-      ${folder && !folder.entries.length && html`<p class="dim">Dieser Ordner ist leer.</p>`}${moving}
-      ${folder ? html`<label class="btn">${icon("up")}Datei senden<input type="file" multiple></label>` : html`<p class="hintline">Öffne einen Ordner, um eine Datei dorthin zu senden.</p>`}`);
+    const tab = (id, label) => html`<button data-d="front" data-i="${id}" aria-pressed="${String(this.#front === id)}">${label}</button>`;
+    this.#o.box.innerHTML = String(html`<div class="kopf row"><h2 class="grow">Dateien</h2>
+      <div class="seg wahl">${tab("here", "Mein Gerät")}${tab("there", this.#o.name)}</div>
+      <button class="ibtn" data-s="files" aria-label="Dateien schließen">${icon("x")}</button></div>
+      <div class="zwei" data-front="${this.#front}"><section data-side="here" aria-label="Mein Gerät"></section>
+      <div class="pfeile"><button class="btn" data-d="send" aria-label="Ausgewählte Dateien senden" title="Senden">${icon("right")}</button>
+      <button class="btn" data-d="fetch" aria-label="Ausgewählte Dateien holen" title="Holen">${icon("left")}</button></div>
+      <section data-side="there" aria-label="${this.#o.name}"></section></div><div class="laeuft" role="status"></div>`);
+    this.#drawSide("here");
+    this.#drawSide("there");
+    this.#drawMoves();
+  }
+  #drawSide(name) {
+    const box = this.#o.box.querySelector(`[data-side=${name}]`);
+    if (!box) return;
+    const side = this.#side(name);
+    const isHere = name === "here";
+    const row = (e, i) => html`<div class="li" draggable="true" data-row="${i}"><input type="checkbox" data-i="${i}" aria-label="${e.name} auswählen">
+      ${e.isDir ? html`${icon("file")}<button class="open grow wrap" data-d="entry" data-i="${i}">${e.name}</button>`
+        : html`${icon("page")}<span class="grow wrap">${e.name}</span><small class="num">${bytes(e.size)}</small>`}</div>`;
+    const place = (label, sign, i) => html`<div class="li">${icon(sign)}<button class="open grow wrap" data-d="place" data-i="${i}">${label}</button></div>`;
+    const places = isHere ? this.#folders.map((f, i) => place(f.name, "file", i))
+      : this.#places.map((p, i) => place(PLACES[p.kind] ?? `Laufwerk ${p.label.replace(/\\$/, "")}`, p.kind === "drive" ? "disk" : "file", i));
+    box.innerHTML = String(html`<h3>${icon(isHere ? "pc" : "win")}${isHere ? "Mein Gerät" : this.#o.name}</h3>
+      ${side.isFolder && html`<div class="weg row"><button class="btn" data-d="up">Zurück</button><span class="path grow">${shown(side.path)}</span></div>`}
+      ${side.note && html`<p class="dim">${side.note}</p>`}
+      <div class="inhalt">${side.isFolder ? side.entries.map(row) : places}
+      ${side.isFolder && !side.entries.length && html`<p class="dim">Dieser Ordner ist leer.</p>`}
+      ${isHere && !side.isFolder && this.#ownStart()}</div>`);
+    this.#drawArrows();
+  }
+  #ownStart() {
+    return canPickFolders()
+      ? html`<button class="btn" data-d="pick">${icon("file")}Ordner freigeben</button><p class="hintline">Der Browser zeigt nur Ordner, die du freigibst. Danach merkt er sie sich.</p>`
+      : html`<label class="btn">${icon("up")}Dateien senden<input type="file" multiple></label><p class="hintline">Geholte Dateien landen bei deinen Downloads.</p>`;
+  }
+  #drawArrows() {
+    for (const [action, name] of [["send", "here"], ["fetch", "there"]]) {
+      const button = this.#o.box.querySelector(`[data-d=${action}]`);
+      if (button) button.disabled = !this.#side(name).chosen.size;
+    }
+  }
+  #drawMoves() {
+    const box = this.#o.box.querySelector(".laeuft");
+    if (!box) return;
+    box.innerHTML = String(html`${this.#moves.jobs.map((m) => html`<div class="li"><span class="grow wrap">${m.name}<progress max="${Math.max(m.total, 1)}" value="${m.done}"></progress></span>
+      <small class="num">${bytes(m.done)} von ${bytes(m.total)}</small><button class="ibtn" data-d="cancel" data-i="${m.id}" aria-label="${m.name} abbrechen">${icon("x")}</button></div>`)}`);
   }
 }

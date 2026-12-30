@@ -657,7 +657,7 @@ fn diag_echo_pattern_512k() -> &'static [u8] {
 
 /// What this host is and allows right now. Input counts only while the person has granted control.
 fn diag_probe_answer(
-    seq: u32,
+    seq: u64,
     req: &pb::DiagProbeRequest,
     host_diag: &std::sync::RwLock<HostDiagSnapshot>,
     consent: Option<&Arc<ConsentGate>>,
@@ -2876,6 +2876,7 @@ fn spawn_session_loops(
     let backend_for_ctrl_rx = backend.clone();
     let report_delivery = vid_in_tx.report_sink();
     let set_video_quality = vid_in_tx.quality_sink();
+    let congestion: crate::webrtc_p2p::CongestionSink = Arc::new(vid_in_tx.congestion_sink());
     tokio::spawn(async move {
         type PendingOffer = std::pin::Pin<
             Box<dyn std::future::Future<Output = Result<(WebRtcBridgeHandle, String)>> + Send>,
@@ -2969,12 +2970,14 @@ fn spawn_session_loops(
                                 let offer_sdp = sig.sdp_or_candidate.clone();
                                 let sig_tx = signal_in_tx.clone();
                                 let host_tx = inbound_ctrl_tx.clone();
+                                let congestion = Arc::clone(&congestion);
                                 pending_offer = Some(Box::pin(async move {
                                     accept_browser_webrtc_offer(
                                         &offer_sdp,
                                         sig_tx,
                                         host_tx,
                                         !cfg!(test),
+                                        congestion,
                                     )
                                     .await
                                 }));

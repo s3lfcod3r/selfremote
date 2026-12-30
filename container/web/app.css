@@ -26,8 +26,6 @@
 .tools .btn{min-height:36px;padding:0 14px;margin-left:8px}
 .sb{flex:1;display:flex;min-height:0}.vp{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
 .stat{display:flex;gap:18px;padding:7px 16px;font-size:13px;color:var(--self-text-2);border-top:1px solid var(--self-line);flex-wrap:wrap}
-.pan{width:290px;border-left:1px solid var(--self-line);overflow:auto;padding:16px;flex:none}.pan .li{min-height:50px;gap:10px}
-.pan .li button.sm{color:var(--txt-teal);width:36px;height:36px;display:grid;place-items:center;border-radius:6px}.pan .li button.sm:hover{background:var(--wash)}
 .term{height:170px;background:#070b0f;color:#cfe3e0;font:13px/1.6 var(--self-font-mono);padding:12px 16px;overflow:auto;flex:none;white-space:pre-wrap}
 .menu{position:absolute;z-index:5;top:8px;max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain;right:12px;width:270px;padding:8px;background:var(--self-bg-3);border:1px solid var(--self-line-strong);border-radius:10px;box-shadow:var(--shadow)}
 .menu button{display:flex;width:100%;justify-content:space-between;align-items:center;min-height:40px;padding:0 10px;border-radius:6px;text-align:left}.menu button:hover{background:var(--wash)}.menu button[aria-checked=true]{color:var(--txt-teal);font-weight:650}
@@ -76,7 +74,7 @@
  .li{flex-wrap:wrap}.li .grow{flex:1 1 150px}
  .prog{grid-template-columns:auto 1fr}.prog>:last-child:not(svg){grid-column:1/-1;margin-top:10px}.prog .acts .btn{flex:1}
  .inrow{flex-wrap:wrap}.inrow .btn{flex:1}
- .sec{gap:12px}.pan{position:absolute;inset:0 0 0 auto;z-index:4;background:var(--self-bg-1)}.stat{gap:4px 14px}.stat .weg{display:none}
+ .sec{gap:12px}.stat{gap:4px 14px}.stat .weg{display:none}
  .ses .tools{flex-wrap:nowrap}.ses .tools .wer,.ses .t span{display:none}.ses .t{min-width:44px;justify-content:center}
 }
 
@@ -85,7 +83,6 @@
 .sb{position:relative}
 @container (max-width:620px){
  .li .st:has(+.btn){display:none}.li{flex-wrap:nowrap}.li:has(.acts .btn+.btn){flex-wrap:wrap}
- .pan{width:min(300px,86%)}
 }
 
 /* Echte Oberfläche */
@@ -107,14 +104,33 @@ a.btn{color:inherit;text-decoration:none}a.btn.pri{color:#05110d}
 .screen{flex:1;min-height:0;width:100%;object-fit:contain;display:block;outline:0;touch-action:none}
 .keys{pointer-events:none;position:absolute;left:50%;top:50%;width:1px;height:1px;opacity:0;border:0;padding:0;resize:none;font-size:16px}
 .vp .leer{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;color:#c6d3db;padding:0 16px;text-align:center;background:rgb(7 11 15 / .78);pointer-events:none}
-.term{height:min(300px,45%);padding:8px 4px 4px 12px;overflow:hidden}
-.pan .li button.open{text-align:left;min-height:44px}.pan .li button.open:hover{color:var(--txt-teal)}
-.pan .path{font-size:12px;color:var(--self-text-2);overflow-wrap:anywhere;margin:6px 0 8px}
-.pan .btn{width:100%;margin-top:14px}
+/* Befehlszeile rechts neben dem Bild, auf schmalen Schirmen darunter */
+.term{height:auto;width:var(--term,40%);min-width:260px;max-width:75%;padding:8px 4px 4px 12px;overflow:hidden}
+.teiler{flex:none;width:9px;cursor:col-resize;touch-action:none;background:var(--self-line)}.teiler:hover,.teiler:focus-visible{background:var(--self-teal);outline:0}
+/* Dateien: zwei Seiten ueber dem Bild */
+.dateien{position:absolute;inset:0;z-index:6;display:flex;flex-direction:column;background:var(--self-bg-1)}
+.dateien .kopf{padding:8px 8px 8px 16px;border-bottom:1px solid var(--self-line)}.dateien .wahl{display:none}
+.dateien .zwei{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+.dateien section{min-width:0;min-height:0;display:flex;flex-direction:column;padding:12px 16px 0}
+.dateien h3{display:flex;gap:9px;align-items:center;font-size:15px;margin:0 0 8px}.dateien h3 svg{color:var(--txt-teal)}
+.dateien .weg{gap:10px;margin-bottom:6px}.dateien .weg .btn{min-height:36px;padding:0 12px}.dateien .path{font-size:13px;color:var(--self-text-2);overflow-wrap:anywhere}
+.dateien .inhalt{flex:1;min-height:0;overflow:auto;padding-bottom:16px}
+.dateien .li{min-height:46px;padding:4px 6px;gap:10px;flex-wrap:nowrap}.dateien .li:has(:checked){background:var(--wash)}.dateien .li[draggable]{cursor:grab}
+.dateien .li small{display:inline;white-space:nowrap}.dateien .li>svg{flex:none}.dateien input[type=checkbox]{width:18px;height:18px;margin:0;flex:none;accent-color:var(--self-teal)}
+.dateien .open{text-align:left;min-height:38px}.dateien .open:hover{color:var(--txt-teal)}
+.dateien .inhalt>.btn{position:relative;margin-top:14px;cursor:pointer}
+.dateien .pfeile{display:flex;flex-direction:column;gap:10px;justify-content:center;padding:0 10px;border:solid var(--self-line);border-width:0 1px}.dateien .pfeile .btn{width:46px;padding:0;justify-content:center}
+.dateien .laeuft{max-height:35%;overflow:auto;border-top:1px solid var(--self-line);padding:0 16px}.dateien .laeuft:empty{display:none}.dateien .laeuft .li{cursor:default}
+.dateien progress{width:100%;height:4px;accent-color:var(--self-teal);display:block;margin-top:6px}
+@container (max-width:620px){
+ .sb{flex-direction:column}.term{width:100%;max-width:none;height:45%}.teiler{display:none}
+ .dateien .wahl{display:flex}.dateien .kopf h2{display:none}.dateien .kopf{justify-content:space-between;padding-left:10px}
+ .dateien .zwei{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.dateien .pfeile{flex-direction:row;order:2;padding:8px;border-width:1px 0 0}
+ .dateien [data-front=here] [data-side=there],.dateien [data-front=there] [data-side=here]{display:none}
+ .dateien [data-front=here] [data-d=fetch],.dateien [data-front=there] [data-d=send]{display:none}
+}
 [hidden]{display:none!important}
 @media(hover:hover){.nur-touch{display:none!important}}
-.pan progress{width:100%;height:4px;accent-color:var(--self-teal);display:block;margin-top:6px}
-.pan .btn{position:relative;cursor:pointer}
 @media(max-width:620px){.app:has(.side)~.toast{bottom:88px;width:max-content}}
 .guide{margin:18px 0 6px;border:1px solid var(--self-line-strong);border-radius:8px;background:var(--self-bg-1);padding:0 18px}
 .guide summary{cursor:pointer;min-height:52px;display:flex;align-items:center;gap:10px;font-weight:600;color:var(--txt-teal);list-style:none}.guide summary::-webkit-details-marker{display:none}

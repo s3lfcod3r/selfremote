@@ -10,6 +10,10 @@ Neueste Version zuerst.
 ## 1.3.1 and server 0.6.1 · December 2026
 - 🇬🇧 **You see why nothing happens** – when the other person has only allowed watching, or the switch for control is still off on an Android device, the browser now says so. The help app for Android shows by itself how to lift the block Android puts on that switch.
 - 🇩🇪 **Du siehst, warum nichts passiert** – darfst du nur zusehen oder ist auf einem Android-Gerät der Schalter fürs Bedienen noch aus, steht das jetzt im Browser. Die Hilfe-App für Android zeigt von selbst, wie man die Sperre von Android für diesen Schalter aufhebt.
+- 🇬🇧 No more stutter on weak Wi-Fi: on the direct way to the browser the help program now lowers its data rate and waits for a free line instead of piling up full pictures. Measured at 3 Mbit/s: 21 instead of 3.5 pictures per second. The status bar says when the line is unsteady.
+- 🇩🇪 Kein Ruckeln mehr bei schwachem WLAN: Auf dem direkten Weg zum Browser senkt das Hilfe-Programm jetzt die Datenmenge und wartet auf eine freie Leitung, statt Vollbilder zu stapeln. Gemessen bei 3 Mbit/s: 21 statt 3,5 Bilder pro Sekunde. Die Statuszeile sagt, wenn die Leitung schwankt.
+- 🇬🇧 Files: your device and the other one side by side, move files and folders by dragging or with the arrows. The terminal is now next to the picture.
+- 🇩🇪 Dateien: dein Gerät und das andere nebeneinander, Dateien und Ordner per Ziehen oder Pfeil verschieben. Die Befehlszeile steht jetzt neben dem Bild.
 
 ## Server 0.6.0 · December 2026
 - 🇬🇧 **Your own server from GHCR** – the container is now available ready-made as `ghcr.io/s3lfcod3r/selfremote`, with a template for Unraid. Updates come with one click.

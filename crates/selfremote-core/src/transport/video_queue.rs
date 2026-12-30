@@ -314,6 +314,15 @@ impl Sender {
         self.shared.state.lock().unwrap().rate.estimate()
     }
 
+    /// For the direct way to a browser, which sheds and recovers frames by itself.
+    pub fn congestion_sink(&self) -> impl Fn(u32) + Send + Sync + 'static {
+        let shared = Arc::clone(&self.shared);
+        move |id| {
+            shared.state.lock().unwrap().pending_hints.insert(id);
+            shared.congestion.notify_one();
+        }
+    }
+
     // Do not clone the wake-up sender into the control reader: dropping a
     // session must still wake and terminate the video writer.
     pub fn quality_sink(&self) -> impl Fn(u32) + Send + 'static {

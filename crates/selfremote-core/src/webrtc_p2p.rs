@@ -12,7 +12,7 @@
 //! 5. If ICE fails (e.g. double Symmetric NAT4) or disconnects, [`PeerSession`] seamlessly falls
 //!    back to the existing `iroh` QUIC streams without needing Coturn/TURN.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -56,6 +56,39 @@ const SCTP_MAX_BUFFERED_BYTES: usize = 4 * 1024 * 1024;
 /// Minimum interval between automatic internal `RequestKeyframe` recoveries per window.
 const KEYFRAME_RECOVERY_INTERVAL: Duration = Duration::from_millis(350);
 
+/// Backlog at which the line counts as free again after frames were shed.
+const MEDIA_DRAINED_BYTES: usize = 64 * 1024;
+
+/// How long the oldest frame has been waiting for its acknowledgement. The
+/// buffered bytes alone say little: they include what is in flight, and 1 MiB
+/// is nothing on a cable but seconds on poor Wi-Fi.
+#[derive(Default)]
+struct MediaBacklog {
+    written: u64,
+    waiting: VecDeque<(u64, Instant)>,
+}
+
+impl MediaBacklog {
+    fn wrote(&mut self, now: Instant, bytes: usize) {
+        self.written += bytes as u64;
+        self.waiting.push_back((self.written, now));
+    }
+
+    fn is_stuck(&mut self, now: Instant, buffered: usize, rtt_ms: u32) -> bool {
+        let acked = self.written.saturating_sub(buffered as u64);
+        while self.waiting.front().is_some_and(|(end, _)| *end <= acked) {
+            self.waiting.pop_front();
+        }
+        let limit = Duration::from_millis((400 + 4 * u64::from(rtt_ms)).min(1200));
+        self.waiting
+            .front()
+            .is_some_and(|(_, since)| now.saturating_duration_since(*since) > limit)
+    }
+}
+
+/// Tells the encoder side that this window needs a lower rate.
+pub type CongestionSink = Arc<dyn Fn(u32) + Send + Sync>;
+
 /// Outgoing message queued for transmission over a WebRTC DataChannel.
 #[derive(Debug, Clone)]
 enum BridgeCommand {
@@ -84,12 +117,12 @@ fn trigger_host_keyframe_recovery(
     host_ctrl_out_tx: &mpsc::Sender<pb::ControlEnvelope>,
     last_kf_request: &Mutex<HashMap<u32, Instant>>,
     win_id: u32,
-) {
+) -> bool {
     let now = Instant::now();
     if let Ok(mut map) = last_kf_request.lock() {
         if let Some(prev) = map.get(&win_id) {
             if now.duration_since(*prev) < KEYFRAME_RECOVERY_INTERVAL {
-                return;
+                return false;
             }
         }
         map.insert(win_id, now);
@@ -100,7 +133,7 @@ fn trigger_host_keyframe_recovery(
             pb::RequestKeyframe { window_id: win_id },
         )),
     };
-    let _ = host_ctrl_out_tx.try_send(env);
+    host_ctrl_out_tx.try_send(env).is_ok()
 }
 
 impl WebRtcBridgeHandle {
@@ -153,11 +186,7 @@ impl WebRtcBridgeHandle {
                     .lock()
                     .is_ok_and(|map| map.contains_key(&win_id))
             {
-                trigger_host_keyframe_recovery(
-                    &self.host_ctrl_out_tx,
-                    &self.last_kf_request,
-                    win_id,
-                );
+                // The bridge loop asks for the IDR as soon as the line is free.
                 return true; // Intentionally shed P-frames until next IDR.
             }
             match self.cmd_tx.try_send(BridgeCommand::SendMedia {
@@ -510,6 +539,7 @@ pub async fn accept_browser_webrtc_offer(
     iroh_ctrl_in_tx: mpsc::Sender<Bytes>,
     host_ctrl_out_tx: mpsc::Sender<pb::ControlEnvelope>,
     enable_stun: bool,
+    congestion: CongestionSink,
 ) -> Result<(WebRtcBridgeHandle, String)> {
     let offer = SdpOffer::from_sdp_string(offer_sdp)
         .map_err(|e| SelfRemoteError::Protocol(format!("invalid WebRTC SDP offer: {e}")))?;
@@ -591,6 +621,7 @@ pub async fn accept_browser_webrtc_offer(
         remote_peer_addr,
         dropped_pframe_windows,
         last_kf_request,
+        congestion,
     ));
 
     Ok((handle, answer_sdp))
@@ -641,7 +672,9 @@ async fn run_host_webrtc_loop(
     remote_peer_addr: Arc<Mutex<Option<SocketAddr>>>,
     dropped_pframe_windows: Arc<Mutex<HashMap<u32, Instant>>>,
     last_kf_request: Arc<Mutex<HashMap<u32, Instant>>>,
+    congestion: CongestionSink,
 ) {
+    let mut backlog = MediaBacklog::default();
     let (udp_rx_tx, mut udp_rx) = mpsc::channel::<IncomingUdpPacket>(256);
     let mut reader_tasks = Vec::with_capacity(sockets.len());
 
@@ -856,6 +889,24 @@ async fn run_host_webrtc_loop(
             break 'outer;
         }
 
+        // A replacement keyframe on a line that is still full only makes the wait longer.
+        let shed: Vec<u32> = dropped_pframe_windows
+            .lock()
+            .map(|map| map.keys().copied().collect())
+            .unwrap_or_default();
+        if !shed.is_empty() {
+            let buffered = media_chan_id
+                .and_then(|cid| rtc.channel(cid))
+                .map_or(0, |mut ch| ch.buffered_amount());
+            if buffered <= MEDIA_DRAINED_BYTES {
+                for win_id in shed {
+                    if trigger_host_keyframe_recovery(&host_ctrl_out_tx, &last_kf_request, win_id) {
+                        congestion(win_id);
+                    }
+                }
+            }
+        }
+
         let wait_dur = next_timeout
             .saturating_duration_since(Instant::now())
             .max(Duration::from_millis(1))
@@ -940,23 +991,24 @@ async fn run_host_webrtc_loop(
                         if let Some(cid) = media_chan_id {
                             if let Some(mut ch) = rtc.channel(cid) {
                                 let buffered = ch.buffered_amount();
+                                let is_stuck = backlog.is_stuck(
+                                    Instant::now(),
+                                    buffered,
+                                    rtt_ms.load(Ordering::Relaxed),
+                                );
                                 if kind == DC_KIND_VIDEO && payload.len() >= 7 {
                                     let is_idr = (payload[1] & VIDEO_FLAG_KEYFRAME) != 0;
                                     let win_id = u32::from_be_bytes([
                                         payload[3], payload[4], payload[5], payload[6],
                                     ]);
                                     if !is_idr
-                                        && (buffered > MEDIA_BACKPRESSURE_DROP_BYTES
+                                        && (is_stuck
+                                            || buffered > MEDIA_BACKPRESSURE_DROP_BYTES
                                             || buffered.saturating_add(payload.len()) > SCTP_MAX_BUFFERED_BYTES)
                                     {
                                         if let Ok(mut map) = dropped_pframe_windows.lock() {
                                             map.insert(win_id, Instant::now());
                                         }
-                                        trigger_host_keyframe_recovery(
-                                            &host_ctrl_out_tx,
-                                            &last_kf_request,
-                                            win_id,
-                                        );
                                         continue;
                                     }
                                     if is_idr {
@@ -974,7 +1026,7 @@ async fn run_host_webrtc_loop(
                                 next_media_msg_id = next_media_msg_id.wrapping_add(1);
                                 for c in chunks {
                                     match ch.write(true, &c) {
-                                        Ok(true) => {}
+                                        Ok(true) => backlog.wrote(Instant::now(), c.len()),
                                         Ok(false) | Err(_) => {
                                             if kind == DC_KIND_VIDEO && payload.len() >= 7 {
                                                 let win_id = u32::from_be_bytes([
@@ -983,11 +1035,6 @@ async fn run_host_webrtc_loop(
                                                 if let Ok(mut map) = dropped_pframe_windows.lock() {
                                                     map.insert(win_id, Instant::now());
                                                 }
-                                                trigger_host_keyframe_recovery(
-                                                    &host_ctrl_out_tx,
-                                                    &last_kf_request,
-                                                    win_id,
-                                                );
                                             }
                                             break;
                                         }
@@ -1140,7 +1187,7 @@ mod tests {
         let (iroh_ctrl_tx, mut iroh_ctrl_rx) = mpsc::channel::<Bytes>(16);
         let (host_ctrl_tx, mut host_ctrl_rx) = mpsc::channel::<pb::ControlEnvelope>(16);
         let (host_bridge, answer_sdp) =
-            accept_browser_webrtc_offer(&offer_sdp, iroh_ctrl_tx, host_ctrl_tx, false)
+            accept_browser_webrtc_offer(&offer_sdp, iroh_ctrl_tx, host_ctrl_tx, false, Arc::new(|_| {}))
                 .await
                 .unwrap();
 
@@ -1324,6 +1371,24 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn only_frames_that_wait_too_long_count_as_stuck() {
+        let start = Instant::now();
+        let at = |ms: u64| start + Duration::from_millis(ms);
+        let mut line = MediaBacklog::default();
+        line.wrote(start, 300_000);
+        assert!(!line.is_stuck(at(300), 300_000, 5), "a keyframe may take a moment");
+        assert!(line.is_stuck(at(500), 200_000, 5), "poor Wi-Fi: half a second behind");
+        assert!(!line.is_stuck(at(500), 200_000, 80), "a long way needs more time");
+        assert!(!line.is_stuck(at(600), 0, 5), "all of it arrived");
+
+        // A steady stream always has something in flight without being stuck.
+        for i in 0..100u64 {
+            line.wrote(at(1000 + i * 33), 20_000);
+            assert!(!line.is_stuck(at(1000 + i * 33), 80_000, 80));
+        }
+    }
+
     #[tokio::test]
     async fn pframe_shed_triggers_host_keyframe_recovery_and_clears_on_idr() {
         let (cmd_tx, mut cmd_rx) = mpsc::channel::<BridgeCommand>(1);
@@ -1383,5 +1448,142 @@ mod tests {
         assert!(!dropped.lock().unwrap().contains_key(&FULL_DESKTOP_ID));
         drop(cmd_rx);
         assert!(!handle.try_send_media(DC_KIND_VIDEO, make_frame(true, FULL_DESKTOP_ID)));
+    }
+
+    /// Measurement, not a check: `cargo test --release poor_wifi -- --ignored --nocapture`.
+    /// A full-rate screen over a line of 3 Mbit/s with 20 ms delay. Prints the
+    /// pictures per second a browser can show and how old they are.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "measurement"]
+    async fn poor_wifi_keeps_the_picture_moving() {
+        const SECONDS: u64 = 20;
+        const LINE_BYTES_PER_MS: f64 = 375.0;
+        const LINE_QUEUE_BYTES: f64 = 128_000.0;
+        const DELAY: Duration = Duration::from_millis(20);
+        const WINDOW: u32 = 7;
+
+        let sock = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+        let addr = sock.local_addr().unwrap();
+        let mut browser = new_str0m_rtc();
+        browser.add_local_candidate(Candidate::host(addr, Protocol::Udp).unwrap());
+        let mut api = browser.sdp_api();
+        api.add_channel(DC_LABEL_CONTROL.to_string());
+        let media = api.add_channel(DC_LABEL_MEDIA.to_string());
+        let (offer, pending) = api.apply().unwrap();
+        let (ctrl_in, _ctrl_in_rx) = mpsc::channel(16);
+        let (host_tx, mut host_rx) = mpsc::channel::<pb::ControlEnvelope>(16);
+        let (hint_tx, mut hint_rx) = mpsc::unbounded_channel::<u32>();
+        let sink: CongestionSink = Arc::new(move |id| drop(hint_tx.send(id)));
+        let (handle, answer) =
+            accept_browser_webrtc_offer(&offer.to_sdp_string(), ctrl_in, host_tx, false, sink)
+                .await
+                .unwrap();
+        let answer = str0m::change::SdpAnswer::from_sdp_string(&answer).unwrap();
+        browser.sdp_api().accept_answer(pending, answer).unwrap();
+
+        // The screen: 8 Mbit/s at first, less after each hint, like the help program.
+        let start = Instant::now();
+        let screen = tokio::spawn(async move {
+            let (mut key, mut level, mut hinted, mut seq) = (true, 0usize, start, 0u32);
+            let (mut keys, mut hints) = (0, 0);
+            let mut tick = tokio::time::interval(Duration::from_millis(33));
+            while start.elapsed() < Duration::from_secs(SECONDS) {
+                tick.tick().await;
+                while host_rx.try_recv().is_ok() {
+                    key = true;
+                }
+                while hint_rx.try_recv().is_ok() {
+                    if hinted.elapsed() >= Duration::from_millis(1500) || hints == 0 {
+                        (level, hinted, key) = ((level + 1).min(2), Instant::now(), true);
+                        hints += 1;
+                    }
+                }
+                if level > 0 && hinted.elapsed() > Duration::from_secs(8) {
+                    (level, hinted, key) = (level - 1, Instant::now(), true);
+                }
+                if !handle.is_media_ready() {
+                    continue;
+                }
+                let bytes = [33_000, 18_000, 9_600][level] * if key { 5 } else { 1 };
+                let mut payload = vec![0u8; bytes];
+                payload[bytes - 8..bytes - 4].copy_from_slice(&seq.to_be_bytes());
+                payload[bytes - 4..]
+                    .copy_from_slice(&(start.elapsed().as_millis() as u32).to_be_bytes());
+                let frame = VideoFrame {
+                    codec: VideoCodec::H264,
+                    flags: if key { VIDEO_FLAG_KEYFRAME } else { 0 },
+                    window_id: WINDOW,
+                    timestamp_us: 0,
+                    width: 1920,
+                    height: 1080,
+                    payload: payload.into(),
+                };
+                handle.try_send_media(DC_KIND_VIDEO, frame.encode_frame());
+                keys += u32::from(key);
+                key = false;
+                seq += 1;
+            }
+            handle.shutdown();
+            (keys, hints)
+        });
+
+        let mut line: VecDeque<(Instant, SocketAddr, Vec<u8>)> = VecDeque::new();
+        let mut free_at = start;
+        let mut parts = ChunkReassembler::default();
+        let (mut last, mut shown, mut ages) = (None, vec![0u32; SECONDS as usize + 1], vec![]);
+        let mut buf = vec![0u8; 2048];
+        while start.elapsed() < Duration::from_secs(SECONDS) {
+            let timeout = loop {
+                match browser.poll_output().unwrap() {
+                    Output::Timeout(t) => break t,
+                    Output::Transmit(tx) => {
+                        let _ = sock.try_send_to(&tx.contents, tx.destination);
+                    }
+                    Output::Event(Event::ChannelData(cd)) if cd.id == media => {
+                        let Some((DC_KIND_VIDEO, full)) = parts.push(&cd.data) else { continue };
+                        let end = full.len();
+                        let number = |i: usize| u32::from_be_bytes(full[i..i + 4].try_into().unwrap());
+                        let seq = number(end - 8);
+                        let is_key = full[1] & VIDEO_FLAG_KEYFRAME != 0;
+                        if is_key || last.is_some_and(|l| l + 1 == seq) {
+                            last = Some(seq);
+                            let now = start.elapsed().as_millis() as u32;
+                            shown[(now / 1000).min(SECONDS as u32) as usize] += 1;
+                            ages.push(now - number(end - 4));
+                        }
+                    }
+                    Output::Event(_) => {}
+                }
+            };
+            let next = line.front().map_or(timeout, |(at, ..)| timeout.min(*at));
+            let wait = next
+                .saturating_duration_since(Instant::now())
+                .clamp(Duration::from_micros(200), Duration::from_millis(10));
+            if let Ok(Ok((n, from))) = tokio::time::timeout(wait, sock.recv_from(&mut buf)).await {
+                let now = Instant::now();
+                free_at = free_at.max(now);
+                let queued = free_at.duration_since(now).as_secs_f64() * 1000.0 * LINE_BYTES_PER_MS;
+                if queued < LINE_QUEUE_BYTES {
+                    free_at += Duration::from_secs_f64(n as f64 / LINE_BYTES_PER_MS / 1000.0);
+                    line.push_back((free_at + DELAY, from, buf[..n].to_vec()));
+                }
+            }
+            while line.front().is_some_and(|(at, ..)| *at <= Instant::now()) {
+                let (_, from, data) = line.pop_front().unwrap();
+                if let Ok(r) = Receive::new(Protocol::Udp, from, addr, &data) {
+                    browser.handle_input(Input::Receive(Instant::now(), r)).unwrap();
+                }
+            }
+            browser.handle_input(Input::Timeout(Instant::now())).unwrap();
+        }
+        let (keys, hints) = screen.await.unwrap();
+        ages.sort_unstable();
+        println!("per second {shown:?}");
+        println!(
+            "average {:.1}/s, median age {} ms, 95 % {} ms, keyframes {keys}, hints {hints}",
+            ages.len() as f64 / SECONDS as f64,
+            ages[ages.len() / 2],
+            ages[ages.len() * 95 / 100]
+        );
     }
 }
