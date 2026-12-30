@@ -43,7 +43,7 @@ const DIALOGS = {
   fresh: () => html`<h2>Speichere deine Sicherung</h2><p>Vergisst du dein Passwort, hilft nur noch diese Datei. Lege sie auf einen USB-Stick und gib sie niemandem. Sonst brauchst du sie nie.</p>
     <div class="btns"><button class="btn" data-a="close">Später</button><button class="btn pri" data-a="backup">${icon("down")}Sicherung speichern</button></div>`,
   coffee: () => html`<h2>Hat dir SelfRemote geholfen?</h2><p>Es ist kostenlos und ohne Werbung. Wenn du magst, kannst du die Arbeit daran mit einem Kaffee unterstützen.</p>
-    <div class="btns"><button class="btn" data-a="coffee:never">Nicht mehr zeigen</button><button class="btn" data-a="coffee:later">Später</button><a class="btn pri" data-a="coffee:never" href="https://ko-fi.com/s3lfcod3r" target="_blank" rel="noopener noreferrer">${icon("cup")}Spenden</a></div>`,
+    <div class="btns"><button class="btn" data-a="close">Okay</button><a class="btn pri" data-a="close" href="https://ko-fi.com/s3lfcod3r" target="_blank" rel="noopener noreferrer">${icon("cup")}Spenden</a></div>`,
 };
 
 export const isDialog = (kind) => Object.hasOwn(DIALOGS, kind);

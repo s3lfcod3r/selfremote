@@ -1,6 +1,5 @@
 // State and actions of the web interface.
 import { ask, ApiError, tell, textOf } from "./api.js";
-import { answerCoffee, isCoffeeTime } from "./coffee.js";
 import { dialogBox, isDialog } from "./dialogs.js";
 import {
   browserName, deviceId, findDevice, forgetDevice, KeyFileError, newDevice, newList, newRootKey, openKeyFile, saveBackup, saveDevice, savedDevice, savePermission, setServerTime,
@@ -156,7 +155,7 @@ async function connect(code, name = "") {
 function ended({ seconds, reason }) {
   session = null;
   drawn.app = "";
-  set({ dialog: isCoffeeTime(seconds) ? { kind: "coffee" } : null });
+  set({ dialog: seconds > 0 && reason !== "blocked" ? { kind: "coffee" } : null });
   if (reason === "blocked") failed("Die Verbindung wurde beendet", "Dieser Browser darf nicht mehr steuern.");
   else toast(reason === "lost" ? "Die andere Seite hat die Verbindung beendet" : "Verbindung beendet");
   refresh();
@@ -236,10 +235,6 @@ const ACTIONS = {
     saveBackup(state.dialog.key);
     set({ dialog: null });
     await change("backup-saved", {}, "Sicherung gespeichert");
-  },
-  coffee(answer) {
-    answerCoffee(answer);
-    set({ dialog: null });
   },
 };
 

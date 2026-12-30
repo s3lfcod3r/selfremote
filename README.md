@@ -10,7 +10,7 @@
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
 ![App](https://img.shields.io/badge/android-Kotlin%20%2B%20Compose-9DBDD0)
-![Server](https://img.shields.io/badge/server-0.6.2-43D3AD)
+![Server](https://img.shields.io/badge/server-0.6.3-43D3AD)
 ![Deploy](https://img.shields.io/badge/deploy-GHCR%20%2B%20Unraid%20%C2%B7%20Cloudflare-6F95AD)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/s3lfcod3r)
 

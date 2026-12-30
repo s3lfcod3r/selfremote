@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## Server 0.6.3 · December 2026
+- 🇬🇧 The note about supporting the project now comes once after every session and only has two buttons: Okay and Donate.
+- 🇩🇪 Der Hinweis zum Unterstützen kommt jetzt nach jeder Sitzung einmal und hat nur noch zwei Knöpfe: Okay und Spenden.
+
 ## 1.3.3 and server 0.6.2 · December 2026
 - 🇬🇧 You can see which version you have: in the name of the downloaded file, on the download page, in the web interface under Programs and at the top of the help program for Windows.
 - 🇩🇪 Du siehst, welche Version du hast: im Namen der heruntergeladenen Datei, auf der Download-Seite, in der Web-Oberfläche unter Programme und oben im Hilfe-Programm für Windows.
