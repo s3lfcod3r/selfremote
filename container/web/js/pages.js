@@ -91,7 +91,7 @@ const PAGES = {
   },
 
   programme({ server: { programs, page, links, address } }) {
-    const row = (name, sign, title, text) => html`<div class="prog">${icon(sign)}<div><h2>${title}</h2><p>${programs[name]?.needsAddress ? "Trage zuerst in den Einstellungen deine Adresse ein. Sie kommt beim Herunterladen in das Programm." : programs[name] ? text : html`Noch nicht da. Lege <span class="num">${programs.names[name]}</span> in den Ordner <span class="num">programs</span> im Datenordner.`}</p></div>
+    const row = (name, sign, title, text) => html`<div class="prog">${icon(sign)}<div><h2>${title}${programs[name]?.version && html` <span class="ver num">${programs[name].version}</span>`}</h2><p>${programs[name]?.needsAddress ? "Trage zuerst in den Einstellungen deine Adresse ein. Sie kommt beim Herunterladen in das Programm." : programs[name] ? text : html`Noch nicht da. Lege <span class="num">${programs.names[name]}</span> in den Ordner <span class="num">programs</span> im Datenordner.`}</p></div>
       ${programs[name] && !programs[name].needsAddress ? html`<a class="btn" href="/download/${name}">${icon("down")}Herunterladen</a>` : html`<span></span>`}</div>`;
     return html`<h1>Programme</h1><p class="lead">Diese Dateien bietet dein Server zum Herunterladen an.</p>
     ${section("Für Leute, denen du hilfst")}<div class="list">

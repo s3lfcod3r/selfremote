@@ -13,6 +13,7 @@ import { cleanAddress } from "../src/address-check.js";
 import { addRoom, findRoom } from "../src/apk-block.js";
 import { createLinks } from "../src/links.js";
 import { pickLanguage, TEXTS } from "../src/page-texts.js";
+import { programVersion } from "../src/program-version.js";
 import { programAddress, serverBlock } from "../src/server-block.js";
 import { createApp } from "../src/app.js";
 import { parseNetworks, PRIVATE_NETWORKS } from "../src/client-address.js";
@@ -305,6 +306,59 @@ test("a link is good for one download and works while the page is off", async ()
   } finally {
     await post("address", { address: "" });
   }
+});
+
+/** A tiny Windows program with a strange version in front of its own. */
+function fakeExe([major, minor, patch, build]) {
+  const version = (values) => {
+    const bytes = Buffer.alloc(24);
+    bytes.writeUInt32LE(0xfeef04bd, 0);
+    bytes.writeUInt32LE(0x00010000, 4);
+    [10, 8, 14, 12].forEach((offset, i) => bytes.writeUInt16LE(values[i], offset));
+    return bytes;
+  };
+  const part = Buffer.alloc(512);
+  for (const [place, kind, next] of [[0, 16, 0x80000018], [24, 1, 0x80000030], [48, 1031, 72]]) {
+    part.writeUInt16LE(1, place + 14);
+    part.writeUInt32LE(kind, place + 16);
+    part.writeUInt32LE(next, place + 20);
+  }
+  part.writeUInt32LE(0x1000 + 200, 72);
+  part.writeUInt32LE(64, 76);
+  version([10, 0, 7, 7]).copy(part, 100);
+  version([major, minor, patch, build]).copy(part, 210);
+  const head = Buffer.alloc(512);
+  head.write("MZ");
+  head.writeUInt32LE(64, 60);
+  head.write("PE\0\0", 64, "latin1");
+  head.writeUInt16LE(1, 70);
+  head.write(".rsrc", 88);
+  [0x1000, part.length, head.length].forEach((value, i) => head.writeUInt32LE(value, 100 + i * 4));
+  return Buffer.concat([head, part, serverBlock()]);
+}
+
+test("the version of a program is shown and part of the file name", async () => {
+  const path = join(folder, "programs", "SelfRemote-Hilfe.exe");
+  const versionOf = (file) => programVersion((n, at) => {
+    if (at < 0 || at + n > file.length) throw new Error("too short");
+    return file.subarray(at, at + n);
+  }, file.length);
+  assert.equal(versionOf(fakeExe([1, 3, 3, 4])), "1.3.3.4");
+  for (const broken of [Buffer.from("help"), Buffer.from("MZ"), randomBytes(5000), fakeExe([1, 3, 3, 0]).subarray(0, 600)]) {
+    assert.equal(versionOf(broken), null);
+  }
+  await post("page", { on: true, title: "", text: "" });
+  try {
+    writeFileSync(path, fakeExe([1, 3, 3, 0]));
+    assert.equal((await state()).programs.windows.version, "1.3.3");
+    assert.match(await (await fetch(open)).text(), />SelfRemote-Hilfe-1\.3\.3\.exe</);
+    assert.match((await fetch(`${open}/download/windows`)).headers.get("content-disposition"), /"SelfRemote-Hilfe-1\.3\.3\.exe"/);
+    writeFileSync(path, fakeExe([1, 4, 0, 0])); // the same size
+    assert.equal((await state()).programs.windows.version, "1.4.0", "a new file is read again");
+  } finally {
+    writeFileSync(path, "help");
+  }
+  assert.match((await fetch(`${open}/download/windows`)).headers.get("content-disposition"), /"SelfRemote-Hilfe\.exe"/);
 });
 
 /** A tiny file with the parts of a signed APK that matter here. */

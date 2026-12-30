@@ -50,6 +50,9 @@ async function* contents(path, { size, at, block }) {
   }
 }
 
+/** SelfRemote-Hilfe-1.3.2.exe, so that everybody sees which version was downloaded. */
+const fileName = (name, version) => PROGRAMS[name].file.replace(/(?=\.\w+$)/, version ? `-${version}` : "");
+
 const escape = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -64,7 +67,7 @@ function render({ page, programs, language, isPhone, base = "", state = "open" }
   const [first, second] = offered;
   const other = { windows: t.otherWindows, android: t.otherAndroid };
   const download = first
-    ? `<a class="btn pri" href="${target(first)}">${t[first]}</a><p class="small">${t[`${first}Note`]}${base ? ` ${t.once}` : ""}</p>`
+    ? `<a class="btn pri" href="${target(first)}">${t[first]}</a><p class="small">${t[`${first}Note`]}${base ? ` ${t.once}` : ""}</p><p class="small file">${fileName(first, programs[first].version)}</p>`
     : `<p class="none">${t.none}</p>`;
   const steps = first === "android" ? [t.androidStep, ...t.steps.slice(1)] : t.steps;
   const [question, answer] = t[`${first}Warning`] ?? [];
@@ -90,7 +93,7 @@ export function createDownloadPage({ store, root, links, folder, web }) {
   /** `needsAddress`: the program is there, but this server cannot enter itself yet. */
   function programFor(name, host) {
     const info = programInfo(join(folder, PROGRAMS[name].file));
-    if (!info || info.at === null) return info && { size: info.size };
+    if (!info || info.at === null) return info && { size: info.size, version: info.version };
     const address = root.isSet() ? programAddress(store.setting("address", ""), host) : null;
     return { ...info, address, needsAddress: !address };
   }
@@ -114,7 +117,7 @@ export function createDownloadPage({ store, root, links, folder, web }) {
     const { file, type } = PROGRAMS[name];
     reply.writeHead(200, {
       ...HEADERS, "content-type": type, "content-length": info.size, "cache-control": "no-store",
-      "content-disposition": `attachment; filename="${file}"`,
+      "content-disposition": `attachment; filename="${fileName(name, info.version)}"`,
     });
     if (message.method === "HEAD") return reply.end(), true;
     running += 1;

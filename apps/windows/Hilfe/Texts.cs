@@ -11,6 +11,7 @@ internal static class Texts
     private static string Pick(string german, string english) => German ? german : english;
 
     public static string ProgramName => Pick("SelfRemote Hilfe", "SelfRemote Help");
+    public static string Version { get; } = typeof(Texts).Assembly.GetName().Version?.ToString(3) ?? "";
     public static string Minimize => Pick("Minimieren", "Minimize");
     public static string Close => Pick("Schließen", "Close");
 

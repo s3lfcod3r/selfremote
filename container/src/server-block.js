@@ -5,6 +5,7 @@ import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { isIPv4 } from "node:net";
 import { findRoom } from "./apk-block.js";
 import { parseNetworks, PRIVATE_NETWORKS } from "./client-address.js";
+import { programVersion } from "./program-version.js";
 
 export const BLOCK_LEN = 512;
 const MARK = "SELFREMOTE-SERVER-1\n";
@@ -16,7 +17,17 @@ export function serverBlock(address = "", root = "") {
   return Buffer.from(text.padEnd(BLOCK_LEN), "latin1");
 }
 
-/** Size of the file and where the server goes, `at` is null for a fixed one. Null without a file. */
+const versions = new Map();
+/** Only read again when the file was replaced. */
+function versionOf(path, info, read) {
+  const known = versions.get(path);
+  if (known?.size === info.size && known.time === info.mtimeMs) return known.version;
+  const version = programVersion(read, info.size);
+  versions.set(path, { size: info.size, time: info.mtimeMs, version });
+  return version;
+}
+
+/** Size and version of the file and where the server goes, `at` is null for a fixed one. Null without a file. */
 export function programInfo(path) {
   let file;
   try {
@@ -31,7 +42,7 @@ export function programInfo(path) {
     const room = findRoom(read, info.size);
     const at = room ? room.at : info.size - BLOCK_LEN;
     const hasPlace = at >= 0 && (!room || room.length === BLOCK_LEN) && read(MARK.length, at).toString("latin1") === MARK;
-    return { size: info.size, at: hasPlace ? at : null };
+    return { size: info.size, version: versionOf(path, info, read), at: hasPlace ? at : null };
   } catch {
     return null;
   } finally {

@@ -54,6 +54,7 @@
 .inrow{display:flex;gap:8px}.inrow .btn{min-height:46px}
 .btn.off,.btn:disabled{opacity:.45;cursor:default}
 .prog{display:grid;grid-template-columns:auto 1fr auto;gap:4px 18px;align-items:center;padding:20px 0;border-bottom:1px solid var(--self-line)}
+.ver{margin-left:6px;font-size:13px;font-weight:500;color:var(--self-text-2)}
 .prog>svg{width:28px;height:28px;color:var(--txt-teal)}.prog p{color:var(--self-text-2);font-size:14px;max-width:52ch}
 .seg.in{display:inline-flex}
 /* Anmeldung und Fenster */

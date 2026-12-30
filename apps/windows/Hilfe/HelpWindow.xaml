@@ -21,6 +21,7 @@
                         <TextBlock Margin="9,0,0,0" FontFamily="{StaticResource WordmarkFont}" FontSize="14" FontWeight="Bold" VerticalAlignment="Center">
                             <Run Foreground="{DynamicResource Wordmark}" Text="Self" /><Run Foreground="{DynamicResource AccentText}" Text="Remote" />
                         </TextBlock>
+                        <TextBlock Margin="8,1,0,0" Text="{x:Static t:Texts.Version}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondary}" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                         <Button Style="{StaticResource FrameButton}" Click="OnMinimize" AutomationProperties.Name="{x:Static t:Texts.Minimize}">

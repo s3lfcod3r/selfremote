@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## 1.3.3 and server 0.6.2 · December 2026
+- 🇬🇧 You can see which version you have: in the name of the downloaded file, on the download page, in the web interface under Programs and at the top of the help program for Windows.
+- 🇩🇪 Du siehst, welche Version du hast: im Namen der heruntergeladenen Datei, auf der Download-Seite, in der Web-Oberfläche unter Programme und oben im Hilfe-Programm für Windows.
+
 ## 1.3.2 · December 2026
 - 🇬🇧 Up to 60 pictures per second: the help program for Windows was limited to 30. The picture is now prepared on several processor cores, one copy is saved and the timing is exact. When the line falters, it goes down to 30 at once.
 - 🇩🇪 Bis zu 60 Bilder pro Sekunde: Das Hilfe-Programm für Windows war auf 30 begrenzt. Das Bild wird jetzt auf mehreren Prozessorkernen vorbereitet, eine Kopie entfällt und der Takt ist genau. Stockt die Leitung, geht es sofort auf 30 herunter.
