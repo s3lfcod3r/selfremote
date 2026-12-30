@@ -1184,6 +1184,9 @@ enum ControlEventJson {
         exit_code: i32,
         reason: String,
     },
+    Voice {
+        data_b64: String,
+    },
     Other {
         debug: String,
     },
@@ -1498,6 +1501,9 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
             term_id: tc.term_id,
             exit_code: tc.exit_code,
             reason: tc.reason.clone(),
+        },
+        Some(pb::control_envelope::Payload::Voice(voice)) => ControlEventJson::Voice {
+            data_b64: BASE64_STD.encode(&voice.data),
         },
         other => ControlEventJson::Other {
             debug: format!("{other:?}"),
@@ -4627,6 +4633,7 @@ pub unsafe extern "C" fn selfremote_update_host_diag_state(
             has_input_permission,
             host_nat_type: prev_nat,
             host_has_ipv6: crate::wan::detect_local_network_env().has_global_ipv6,
+            voice: rt_ref.host_diag_state.read().map(|g| g.voice).unwrap_or_default(),
         };
         if let Ok(mut g) = rt_ref.host_diag_state.write() {
             *g = snap.clone();
@@ -5575,6 +5582,39 @@ pub unsafe extern "C" fn selfremote_send_audio_control(
             mute_host,
         }),
     )
+}
+
+/// A tenth of a second at 16 kHz.
+const MAX_VOICE_LEN: usize = 1_600;
+
+/// Sends what the person says, see `Voice` in the protocol. Late speech is worth nothing,
+/// so it is dropped instead of queued when the line is full (returns 1).
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_send_voice(rt: *mut SelfRemoteRuntime, data: *const u8, data_len: usize) -> i32 {
+    if rt.is_null() || data.is_null() || data_len == 0 || data_len > MAX_VOICE_LEN {
+        return -1;
+    }
+    let rt = &*rt;
+    let Some(session) = rt.active_session.current.lock().ok().and_then(|g| g.clone()) else {
+        return -3;
+    };
+    let data = std::slice::from_raw_parts(data, data_len).to_vec();
+    let env = pb::ControlEnvelope {
+        seq: rt.next_seq(),
+        payload: Some(pb::control_envelope::Payload::Voice(pb::Voice { data })),
+    };
+    i32::from(session.try_send_control(&env).is_err())
+}
+
+/// Tells the other side whether this device can talk and whether its microphone is on.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_set_voice_state(rt: *mut SelfRemoteRuntime, state: u32) {
+    if rt.is_null() {
+        return;
+    }
+    if let Ok(mut diag) = (*rt).host_diag_state.write() {
+        diag.voice = state;
+    }
 }
 
 #[no_mangle]

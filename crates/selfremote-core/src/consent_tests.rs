@@ -272,6 +272,8 @@ async fn watching_only_shows_the_screen() {
     }
     let desktop = pb::StartSessionRequest { bundle_id: FULL_DESKTOP.into(), ..Default::default() };
     assert!(arrives(&client, &mut host, Payload::StartSession(desktop)).await);
+    // Talking is no access.
+    assert!(arrives(&client, &mut host, Payload::Voice(Default::default())).await);
     assert!(!files_work(&mut client, 1).await);
     assert!(!terminal_works(&mut client, 1).await);
     let secret = std::env::temp_dir().join(format!("selfremote-{}.txt", std::process::id()));

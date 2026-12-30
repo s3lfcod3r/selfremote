@@ -144,6 +144,12 @@
                                       AutomationProperties.Name="{x:Static t:Texts.ShareInput}" />
                             <TextBlock Text="{x:Static t:Texts.ShareInput}" FontSize="14" VerticalAlignment="Center" />
                         </DockPanel>
+                        <DockPanel Margin="0,14,0,0">
+                            <CheckBox x:Name="MicSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnMicSwitch" Unchecked="OnMicSwitch"
+                                      AutomationProperties.Name="{x:Static t:Texts.Microphone}" />
+                            <TextBlock Text="{x:Static t:Texts.Microphone}" FontSize="14" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <TextBlock x:Name="VoiceText" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap" Margin="0,4,56,0" Foreground="{DynamicResource AccentText}" />
                         <StackPanel x:Name="FilesRow" Orientation="Horizontal" Margin="0,12,0,0">
                             <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFile}" /></Viewbox>
                             <TextBlock Text="{x:Static t:Texts.FilesOpen}" FontSize="14" VerticalAlignment="Center" />
@@ -166,6 +172,7 @@
                         ToolTip="{x:Static t:Texts.Unfold}" AutomationProperties.Name="{x:Static t:Texts.Unfold}">
                     <Viewbox Width="18" Height="18"><Path Style="{StaticResource Icon}" Data="{StaticResource IconUnfold}" /></Viewbox>
                 </Button>
+                <Viewbox x:Name="SmallMic" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.MicrophoneOn}"><Path Style="{StaticResource Icon}" Stroke="{DynamicResource AccentText}" Data="{StaticResource IconMic}" /></Viewbox>
                 <Viewbox x:Name="SmallTerminal" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.TerminalOpen}"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
                 <Viewbox x:Name="SmallFiles" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.FilesOpen}"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFile}" /></Viewbox>
                 <TextBlock x:Name="SmallElapsed" FontFamily="{StaticResource MonoFont}" FontSize="14" VerticalAlignment="Center" />

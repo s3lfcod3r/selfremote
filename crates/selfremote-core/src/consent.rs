@@ -362,7 +362,8 @@ impl ConsentGate {
             | Payload::RequestKeyframe(_)
             | Payload::StreamQuality(_)
             | Payload::Ping(_)
-            | Payload::Pong(_) => Some(payload),
+            | Payload::Pong(_)
+            | Payload::Voice(_) => Some(payload),
             _ => None,
         }
     }

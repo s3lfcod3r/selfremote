@@ -23,6 +23,11 @@ internal sealed class HelpController : IDisposable
         _window = window;
         _window.Answered += Answer;
         _window.ControlChanged += allowed => _session?.SetControl(allowed);
+        _window.MicrophoneChanged += isOn =>
+        {
+            _session?.Voice.SetMicrophone(isOn);
+            Update();
+        };
         _window.EndRequested += Finish;
         _window.RestartRequested += Start;
         _timer = new DispatcherTimer(DispatcherPriority.Normal, window.Dispatcher) { Interval = PollInterval };
@@ -71,7 +76,7 @@ internal sealed class HelpController : IDisposable
             case HelpPhase.Running:
                 if (!_running.IsRunning) _running.Start();
                 _window.Render(new HelpScreen(HelpView.Running, "", status.Control, status.FilesOpen, status.TerminalOpen,
-                    TimeSpan.FromSeconds((int)_running.Elapsed.TotalSeconds), status.Interrupted));
+                    TimeSpan.FromSeconds((int)_running.Elapsed.TotalSeconds), status.Interrupted, session.Voice.State));
                 break;
             case HelpPhase.Over:
                 Finish();

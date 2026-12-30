@@ -239,6 +239,8 @@ int32_t selfremote_send_audio_frame(
 );
 
 /// Send remote audio enable & host-speaker-mute preference (Client -> Host).
+int32_t selfremote_send_voice(SelfRemoteRuntime *rt, const uint8_t *data, size_t data_len);
+void selfremote_set_voice_state(SelfRemoteRuntime *rt, uint32_t state);
 int32_t selfremote_send_audio_control(
     SelfRemoteRuntime *rt,
     bool enabled,

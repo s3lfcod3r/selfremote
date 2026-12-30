@@ -40,6 +40,7 @@ const ICONS = {
   disk: '<rect x="3" y="13" width="18" height="7" rx="2"/><path d="M3 15l3-10h12l3 10M17 16.5h.01"/>',
   right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   left: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   term: '<path d="M5 7l5 5-5 5M12 18h7"/>',
   kb: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/>',
   full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',

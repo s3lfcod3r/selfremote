@@ -301,6 +301,9 @@ enum OutgoingControlCmd {
     },
     /// Asks whether mouse and keyboard reach the other device.
     AskHostState,
+    Voice {
+        data_b64: String,
+    },
     WebrtcSignal {
         kind: i32,
         #[serde(default)]
@@ -553,6 +556,9 @@ fn cmd_json_to_envelope(cmd_json: &str) -> Result<pb::ControlEnvelope, String> {
         OutgoingControlCmd::Pong { timestamp_us } => {
             pb::control_envelope::Payload::Pong(pb::Pong { timestamp_us })
         }
+        OutgoingControlCmd::Voice { data_b64 } => pb::control_envelope::Payload::Voice(pb::Voice {
+            data: BASE64_STD.decode(&data_b64).unwrap_or_default(),
+        }),
         OutgoingControlCmd::AskHostState => {
             pb::control_envelope::Payload::DiagProbeReq(pb::DiagProbeRequest::default())
         }
@@ -758,6 +764,10 @@ enum IncomingControlEventJson {
     },
     HostState {
         can_control: bool,
+        voice: u32,
+    },
+    Voice {
+        data_b64: String,
     },
     WebrtcSignal {
         kind: i32,
@@ -933,6 +943,10 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
         },
         Some(pb::control_envelope::Payload::DiagProbeResp(r)) => IncomingControlEventJson::HostState {
             can_control: r.has_input_permission,
+            voice: r.voice,
+        },
+        Some(pb::control_envelope::Payload::Voice(v)) => IncomingControlEventJson::Voice {
+            data_b64: BASE64_STD.encode(&v.data),
         },
         Some(pb::control_envelope::Payload::WebrtcSignal(ws)) => {
             IncomingControlEventJson::WebrtcSignal {
@@ -1803,6 +1817,13 @@ impl BrowserSession {
 mod interop_tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn speech_goes_out_and_comes_in() {
+        let env = cmd_json_to_envelope(r#"{"type":"voice","data_b64":"AQID"}"#).unwrap();
+        let Some(pb::control_envelope::Payload::Voice(voice)) = env.payload else { panic!() };
+        assert_eq!(voice.data, [1, 2, 3]);
+    }
 
     #[test]
     fn a_question_about_the_host_asks_for_no_test_data() {

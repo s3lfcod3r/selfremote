@@ -581,6 +581,9 @@ pub struct HostDiagSnapshot {
     pub has_input_permission: bool,
     pub host_nat_type: String,
     pub host_has_ipv6: bool,
+    /// 0 = cannot talk, 1 = microphone off, 2 = microphone on.
+    #[serde(default)]
+    pub voice: u32,
 }
 
 impl Default for HostDiagSnapshot {
@@ -596,6 +599,7 @@ impl Default for HostDiagSnapshot {
             has_input_permission: true,
             host_nat_type: "unknown".to_string(),
             host_has_ipv6: local_env.has_global_ipv6,
+            voice: 0,
         }
     }
 }
@@ -679,6 +683,7 @@ fn diag_probe_answer(
             downlink_payload: if echo_len == 0 { Vec::new() } else { diag_echo_pattern_512k()[..echo_len].to_vec() },
             host_nat_type: snap.host_nat_type,
             host_has_ipv6: snap.host_has_ipv6,
+            voice: snap.voice,
         })),
     }
 }

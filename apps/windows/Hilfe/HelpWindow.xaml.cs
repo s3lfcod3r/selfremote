@@ -19,7 +19,8 @@ internal sealed record HelpScreen(
     bool FilesOpen = false,
     bool TerminalOpen = false,
     TimeSpan Elapsed = default,
-    bool Interrupted = false);
+    bool Interrupted = false,
+    VoiceState Voice = VoiceState.Quiet);
 
 public partial class HelpWindow : Window
 {
@@ -36,6 +37,7 @@ public partial class HelpWindow : Window
 
     internal event Action<bool, bool>? Answered;
     internal event Action<bool>? ControlChanged;
+    internal event Action<bool>? MicrophoneChanged;
     private bool _showing;
     internal event Action? EndRequested;
     internal event Action? RestartRequested;
@@ -119,7 +121,17 @@ public partial class HelpWindow : Window
         Show(SmallTerminal, screen.TerminalOpen);
         _showing = true;
         ControlSwitch.IsChecked = screen.Control;
+        MicSwitch.IsChecked = screen.Voice == VoiceState.On;
         _showing = false;
+        VoiceText.Text = screen.Voice switch
+        {
+            VoiceState.On => Texts.MicrophoneOn,
+            VoiceState.Missing => Texts.MicrophoneMissing,
+            VoiceState.SpokenTo => Texts.SomebodyTalks,
+            _ => ""
+        };
+        Show(VoiceText, VoiceText.Text.Length > 0);
+        Show(SmallMic, screen.Voice == VoiceState.On);
         Show(FilesRow, screen.FilesOpen);
         Show(TerminalRow, screen.TerminalOpen);
     }
@@ -226,6 +238,11 @@ public partial class HelpWindow : Window
     private void OnControlSwitch(object sender, RoutedEventArgs e)
     {
         if (!_showing) ControlChanged?.Invoke(ControlSwitch.IsChecked == true);
+    }
+
+    private void OnMicSwitch(object sender, RoutedEventArgs e)
+    {
+        if (!_showing) MicrophoneChanged?.Invoke(MicSwitch.IsChecked == true);
     }
 
     private void OnCopy(object sender, RoutedEventArgs e)

@@ -54,6 +54,14 @@ internal static class Texts
     public static string Unfold => Pick("Größer machen", "Make bigger");
     public static string Move => Pick("Zum Verschieben ziehen", "Drag to move");
     public static string ShareInput => Pick("Maus und Tastatur freigeben", "Share mouse and keyboard");
+    public static string Microphone => Pick("Mein Mikrofon einschalten", "Switch on my microphone");
+    public static string MicrophoneOn => Pick("Die andere Person hört dich", "The other person hears you");
+    public static string MicrophoneMissing => Pick(
+        "Es wurde kein Mikrofon gefunden, oder Windows erlaubt es nicht.",
+        "There is no microphone, or Windows does not allow it.");
+    public static string SomebodyTalks => Pick(
+        "Die andere Person spricht mit dir. Schalte dein Mikrofon ein, um zu antworten.",
+        "The other person is talking to you. Switch on your microphone to answer.");
     public static string FilesOpen => Pick("Deine Dateien sind gerade geöffnet", "Your files are open right now");
     public static string TerminalOpen => Pick("Die Befehlszeile wird gerade benutzt", "The command line is in use right now");
 

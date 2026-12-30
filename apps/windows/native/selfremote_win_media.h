@@ -230,6 +230,10 @@ SELFREMOTE_MEDIA_API int32_t selfremote_wasapi_loopback_read_pcm16(
     int32_t max_frames
 );
 
+/// Start the microphone the person uses for calls: 16,000 Hz, both channels alike, with the echo
+/// cancellation of Windows. Read and destroy it like a loopback. Null without a usable microphone.
+SELFREMOTE_MEDIA_API SelfRemoteWasapiLoopback *selfremote_wasapi_microphone_create(void);
+
 SELFREMOTE_MEDIA_API void selfremote_wasapi_loopback_destroy(SelfRemoteWasapiLoopback *cap);
 
 SELFREMOTE_MEDIA_API SelfRemoteWaveOutPlayer *selfremote_waveout_create(int32_t sample_rate, int32_t channels);

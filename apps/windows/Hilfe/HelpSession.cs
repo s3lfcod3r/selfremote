@@ -48,10 +48,13 @@ internal sealed class HelpSession : IDisposable
     private readonly Dictionary<uint, ControlEventMessage> _heldButtons = new();
     private bool _stopped;
 
+    public VoiceCall Voice { get; }
+
     public HelpSession(Dispatcher ui)
     {
         _ui = ui;
         _bridge = new SelfRemoteBridge();
+        Voice = new VoiceCall(_bridge);
         WireCapture();
         WireInput();
         WireClipboard();
@@ -90,6 +93,7 @@ internal sealed class HelpSession : IDisposable
     {
         if (_stopped) return;
         _stopped = true;
+        Voice.Dispose();
         _bridge.StopHost();
         StopStreams();
         _viewport.RestoreAll();
@@ -232,6 +236,9 @@ internal sealed class HelpSession : IDisposable
             case "audio_control":
                 // The sound of this computer always stays on for the person in front of it.
                 OnUi(() => _capture.SetAudioPreferences(message.AudioEnabled ?? true, muteHost: false));
+                break;
+            case "voice":
+                Voice.Play(message.DataB64);
                 break;
             case "clipboard_sync":
                 TakeClipboard(message);

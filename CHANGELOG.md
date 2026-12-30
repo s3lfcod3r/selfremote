@@ -14,6 +14,8 @@ Neueste Version zuerst.
 - 🇩🇪 Kein Ruckeln mehr bei schwachem WLAN: Auf dem direkten Weg zum Browser senkt das Hilfe-Programm jetzt die Datenmenge und wartet auf eine freie Leitung, statt Vollbilder zu stapeln. Gemessen bei 3 Mbit/s: 21 statt 3,5 Bilder pro Sekunde. Die Statuszeile sagt, wenn die Leitung schwankt.
 - 🇬🇧 Files: your device and the other one side by side, move files and folders by dragging or with the arrows. The terminal is now next to the picture.
 - 🇩🇪 Dateien: dein Gerät und das andere nebeneinander, Dateien und Ordner per Ziehen oder Pfeil verschieben. Die Befehlszeile steht jetzt neben dem Bild.
+- 🇬🇧 Talk to each other: a microphone button in the browser and a microphone switch in the help program. Both are off at first, and nobody can switch on the microphone of the other person.
+- 🇩🇪 Miteinander sprechen: ein Mikrofon-Knopf im Browser und ein Mikrofon-Schalter im Hilfe-Programm. Beide sind anfangs aus, und niemand kann das Mikrofon des anderen einschalten.
 
 ## Server 0.6.0 · December 2026
 - 🇬🇧 **Your own server from GHCR** – the container is now available ready-made as `ghcr.io/s3lfcod3r/selfremote`, with a template for Unraid. Updates come with one click.

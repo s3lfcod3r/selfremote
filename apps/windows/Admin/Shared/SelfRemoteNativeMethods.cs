@@ -226,6 +226,12 @@ internal static unsafe class SelfRemoteNativeMethods
     );
 
     [DllImport(CoreDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int selfremote_send_voice(IntPtr rt, byte* data, UIntPtr dataLen);
+
+    [DllImport(CoreDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void selfremote_set_voice_state(IntPtr rt, uint state);
+
+    [DllImport(CoreDll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern int selfremote_send_audio_control(
         IntPtr rt,
         [MarshalAs(UnmanagedType.I1)] bool enabled,
@@ -593,6 +599,9 @@ internal static unsafe class SelfRemoteNativeMethods
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void selfremote_wasapi_loopback_destroy(IntPtr cap);
+
+    [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr selfremote_wasapi_microphone_create();
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr selfremote_waveout_create(int sampleRate, int channels);

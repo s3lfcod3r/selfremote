@@ -10,6 +10,7 @@ import { keepScreenOn, qualityMessage, readQuality, saveQuality } from "./settin
 import { splitter } from "./splitter.js";
 import { TerminalPanel } from "./terminal-panel.js";
 import { BrowserClient } from "./transport.js";
+import { Voice } from "./voice.js";
 
 const FULL_DESKTOP = "__openuu_full_desktop__";
 const DESKTOP_WINDOW = 0x7fffff00;
@@ -81,7 +82,9 @@ export class Session {
         this.#window = id;
         this.#decoder?.decodePacket(codec, flags, at, width, height, data);
       },
-      onAudioFrame: (...packet) => this.#hasSound && this.#sound.enqueuePacket(...packet),
+      onAudioFrame: (...packet) =>
+        // The speakers over there also play what is said here. Without this it would come back as an echo.
+        this.#hasSound && !this.voice?.isTalking && this.#sound.enqueuePacket(...packet),
       onControlEvent: (event) => this.#receive(event),
     });
     return client;
@@ -178,12 +181,12 @@ export class Session {
     const { name } = this.#options;
     const isAndroid = /android/i.test(this.#host.os ?? "");
     box.innerHTML = String(html`<div class="ses"><div class="tools"><span class="wer">${name}</span><span class="grow"></span>
-      ${tool("sound", "vol", "Ton", true)}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${tool("keys", "kb", "Tasten und Bild")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
+      ${tool("sound", "vol", "Ton", true)}${tool("voice", "mic", "Sprechen")}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${tool("keys", "kb", "Tasten und Bild")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
       <p class="nur-sehen" role="status" hidden></p>
       <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
       <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
       <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div></div><div class="teiler" role="separator" aria-orientation="vertical" aria-label="Breite der Befehlszeile" tabindex="0" hidden></div><div class="term" hidden></div><section class="dateien" aria-label="Dateien" hidden></section></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
-      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
+      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span data-voice role="status"></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
     const canvas = box.querySelector("canvas");
     this.#startPicture(canvas);
     this.input = new RemoteInput({
@@ -201,6 +204,7 @@ export class Session {
     const { toast } = this.#options;
     this.files = new FilesPanel({ box: box.querySelector(".dateien"), name, client: { sendFileTransfer: (...file) => this.#client.sendFileTransfer(...file) }, send: this.#send, toast });
     this.terminal = new TerminalPanel({ box: box.querySelector(".term"), send: this.#send });
+    this.voice = new Voice({ send: this.#send, onChange: () => this.#showVoice() });
     splitter(box.querySelector(".teiler"), box.querySelector(".sb"));
     box.querySelector(".ses").addEventListener("click", this.#onTool, { signal: this.#listeners.signal });
     // Closing the page is a goodbye, switching to another app is not.
@@ -251,7 +255,11 @@ export class Session {
       navigator.clipboard.writeText(event.text).catch(() => {});
     }
     if (event.type === "cursor") this.#showCursor(event);
-    if (event.type === "host_state") this.#showControl(event.can_control);
+    if (event.type === "host_state") {
+      this.#showControl(event.can_control);
+      this.voice.setOther(event.voice);
+    }
+    if (event.type === "voice") this.voice.play(event.data_b64);
     if (event.type === "start_session_resp" && !event.ok) this.#options.toast("Der andere Computer zeigt kein Bild");
   }
   /** Older help programs always say yes. */
@@ -260,6 +268,10 @@ export class Session {
     if (hint.hidden === isAllowed) return;
     hint.hidden = isAllowed;
     hint.textContent = isAllowed ? "" : watchOnlyText(this.#host.os);
+  }
+  #showVoice() {
+    this.#box.querySelector("[data-s=voice]").setAttribute("aria-pressed", String(this.voice.isOn));
+    this.#box.querySelector("[data-voice]").textContent = this.voice.text;
   }
   #showCursor({ kind, png_b64: png, hotspot_x: x, hotspot_y: y }) {
     this.input?.showCursor(kind);
@@ -304,6 +316,11 @@ export class Session {
         this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
         button.setAttribute("aria-pressed", String(this.#hasSound));
         break;
+      case "voice": {
+        const problem = await this.voice.toggle();
+        if (problem) this.#options.toast(problem);
+        break;
+      }
       case "files": {
         const isOpen = toggle(find(".dateien"));
         find(".tools [data-s=files]").setAttribute("aria-pressed", String(isOpen));
@@ -350,6 +367,7 @@ export class Session {
     this.input?.close();
     this.terminal?.close();
     this.files?.close();
+    this.voice?.close();
     this.#client.close();
     this.#decoder?.close();
     this.#sound.close();

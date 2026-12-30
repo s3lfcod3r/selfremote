@@ -2932,6 +2932,8 @@ static const GUID kIidIMMDeviceEnumerator =
     {0xa95664d2, 0x9614, 0x4f35, {0xa7, 0x46, 0xde, 0x8d, 0xb6, 0x36, 0x17, 0xe6}};
 static const GUID kIidIAudioClient =
     {0x1cb9ad4c, 0xdbfa, 0x4c32, {0xb1, 0x78, 0xc2, 0xf5, 0x68, 0xa7, 0x03, 0xb2}};
+static const GUID kIidIAudioClient2 =
+    {0x726778cd, 0xf60a, 0x4eda, {0x82, 0xde, 0xe4, 0x76, 0x10, 0xcd, 0x78, 0xaa}};
 static const GUID kIidIAudioCaptureClient =
     {0xc8adbd64, 0xe71e, 0x48a0, {0xa4, 0xde, 0x18, 0x5c, 0x39, 0x5c, 0xd3, 0x17}};
 static const GUID kIidIAudioEndpointVolume =
@@ -3503,6 +3505,56 @@ SELFREMOTE_MEDIA_API SelfRemoteWasapiLoopback *selfremote_wasapi_loopback_create
         selfremote_wasapi_loopback_set_mute_host(cap, 1);
     }
     return cap;
+}
+
+SELFREMOTE_MEDIA_API SelfRemoteWasapiLoopback *selfremote_wasapi_microphone_create(void) {
+    ensure_mf_started();
+
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    HRESULT hr = CoCreateInstance(
+        kClsidMMDeviceEnumerator, nullptr, CLSCTX_ALL, kIidIMMDeviceEnumerator,
+        reinterpret_cast<void **>(enumerator.GetAddressOf())
+    );
+    if (FAILED(hr) || !enumerator) return nullptr;
+
+    ComPtr<IMMDevice> device;
+    if (FAILED(enumerator->GetDefaultAudioEndpoint(eCapture, eCommunications, &device)) || !device) return nullptr;
+
+    ComPtr<IAudioClient2> audioClient;
+    hr = device->Activate(kIidIAudioClient2, CLSCTX_ALL, nullptr, reinterpret_cast<void **>(audioClient.GetAddressOf()));
+    if (FAILED(hr) || !audioClient) return nullptr;
+
+    // Marks a call, so that the driver takes the sound of the speakers out again. Works without it, too.
+    AudioClientProperties properties = {};
+    properties.cbSize = sizeof(properties);
+    properties.eCategory = AudioCategory_Communications;
+    audioClient->SetClientProperties(&properties);
+
+    WAVEFORMATEX wfx = {};
+    wfx.wFormatTag = WAVE_FORMAT_PCM;
+    wfx.nChannels = 2; // what the read function expects
+    wfx.nSamplesPerSec = 16000;
+    wfx.wBitsPerSample = 16;
+    wfx.nBlockAlign = 4;
+    wfx.nAvgBytesPerSec = 16000 * 4;
+    const REFERENCE_TIME bufferDuration = 200 * 10000;
+    hr = audioClient->Initialize(
+        AUDCLNT_SHAREMODE_SHARED,
+        AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
+        bufferDuration, 0, &wfx, nullptr
+    );
+    if (FAILED(hr)) return nullptr;
+
+    ComPtr<IAudioCaptureClient> captureClient;
+    hr = audioClient->GetService(kIidIAudioCaptureClient, reinterpret_cast<void **>(captureClient.GetAddressOf()));
+    if (FAILED(hr) || !captureClient || FAILED(audioClient->Start())) return nullptr;
+
+    auto *mic = new SelfRemoteWasapiLoopback();
+    mic->device = device;
+    mic->audioClient = audioClient;
+    mic->captureClient = captureClient;
+    mic->started = true;
+    return mic;
 }
 
 SELFREMOTE_MEDIA_API void selfremote_wasapi_loopback_set_mute_host(

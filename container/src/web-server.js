@@ -24,7 +24,7 @@ const HEADERS = {
   "referrer-policy": "no-referrer",
   "cross-origin-opener-policy": "same-origin",
   "cross-origin-resource-policy": "same-origin",
-  "permissions-policy": "camera=(), microphone=(), geolocation=(), fullscreen=(self)",
+  "permissions-policy": "camera=(), microphone=(self), geolocation=(), fullscreen=(self)",
 };
 const SERVICE = /^\/(ping|v1\/resolve\/\d{9})$/;
 

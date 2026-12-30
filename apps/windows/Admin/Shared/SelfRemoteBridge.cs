@@ -413,6 +413,21 @@ public sealed unsafe partial class SelfRemoteBridge : IDisposable
         }
     }
 
+    /// False when the line is full: late speech is worth nothing.
+    public unsafe bool SendVoice(ReadOnlySpan<byte> data)
+    {
+        if (_disposed || _runtime == IntPtr.Zero || data.IsEmpty) return false;
+        fixed (byte* start = data)
+            return SelfRemoteNativeMethods.selfremote_send_voice(_runtime, start, (UIntPtr)data.Length) == 0;
+    }
+
+    /// 1 = this computer can talk, 2 = and its microphone is on.
+    public void SetVoiceState(uint state)
+    {
+        if (_disposed || _runtime == IntPtr.Zero) return;
+        SelfRemoteNativeMethods.selfremote_set_voice_state(_runtime, state);
+    }
+
     public void SendAudioControl(bool enabled, bool muteHost)
     {
         if (_disposed || _runtime == IntPtr.Zero) return;
