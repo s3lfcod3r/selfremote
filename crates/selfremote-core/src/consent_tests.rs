@@ -411,6 +411,10 @@ async fn one_permission_ends_without_the_other() {
     assert!(!files_work(&mut client, 6).await && gate.status().terminal_open == HAS_TERMINAL);
     assert!(gate.set_tool(Tool::Terminal, false));
     until("a closed terminal", || !gate.status().terminal_open).await;
+    if HAS_TERMINAL {
+        // Otherwise the window of the person who helps would look as if it still worked.
+        reply(&mut client, |p| matches!(p, Payload::TermClose(end) if end.term_id == 5)).await;
+    }
     assert!(!terminal_works(&mut client, 7).await);
     assert!(arrives(&client, &mut host, click()).await);
 }

@@ -225,10 +225,23 @@ impl PtyManager {
 
     pub fn close_all(&self) {
         if let Ok(mut guard) = self.sessions.lock() {
-            for (_, pty) in guard.drain() {
+            for (term_id, pty) in guard.drain() {
                 pty.flow.close();
                 pty.backend.kill();
+                self.report_closed(term_id);
             }
+        }
+    }
+
+    /// The other side did not close it, so it has to be told. Never waits here: this runs under a lock.
+    fn report_closed(&self, term_id: u32) {
+        let end = pb::TermClose { term_id, exit_code: -1, reason: "closed".into() };
+        let env = pb::ControlEnvelope { seq: 0, payload: Some(pb::control_envelope::Payload::TermClose(end)) };
+        let Ok(framed) = encode_control(&env) else { return };
+        // A command that writes a lot can fill the queue.
+        if let Err(mpsc::error::TrySendError::Full(late)) = self.ctrl_tx.try_send((framed, false)) {
+            let queue = self.ctrl_tx.clone();
+            std::thread::spawn(move || queue.blocking_send(late));
         }
     }
 }
