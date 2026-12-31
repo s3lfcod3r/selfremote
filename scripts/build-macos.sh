@@ -2,6 +2,7 @@
 # Builds build/macos/SelfRemote-Hilfe-Mac.zip on a Mac: the help program for macOS 14 and newer, for both
 # processor types, signed ad hoc. It belongs to nobody until a server writes its address into it.
 #   scripts/build-macos.sh [core|swift|package]    without a word everything
+#   scripts/build-macos.sh tools                   afterwards: what only the tests need, never part of the zip
 # Needs Xcode 16, Rust and Node 24.
 set -euo pipefail
 
@@ -132,11 +133,31 @@ make_zip() {
   shasum -a 256 "$ZIP"
 }
 
+build_tools() {
+  say "Tools for the tests"
+  local tools="$OUT/test" copy="$ROOT/build/preview" preview="$OUT/test/preview/$NAME.app"
+  rm -rf "$tools" "$copy"; mkdir -p "$tools/preview" "$copy"
+  clang -arch arm64 -mmacosx-version-min=14.0 -I "$ROOT/crates/selfremote-core/include" "$MAC/tools/core-check.c" \
+    -L "$OUT/core" -lselfremote_core -liconv -framework Security -framework SystemConfiguration \
+    -framework CoreFoundation -framework IOKit -framework AppKit -o "$tools/core-check"
+  swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 "$MAC/tools/session/desk.swift" -o "$tools/desk"
+
+  # The same pages with another start. As deep as apps/macos, so that the paths in Package.swift still fit.
+  cp "$MAC/Package.swift" "$copy/"
+  cp -R "$MAC/Sources" "$MAC/Tests" "$copy/"
+  cp "$MAC/tools/preview/main.swift" "$copy/Sources/Hilfe/main.swift"
+  swift build --package-path "$copy" -c release --arch arm64 --product SelfRemoteHilfe
+  ditto "$APP" "$preview"
+  cp "$(swift build --package-path "$copy" -c release --arch arm64 --show-bin-path)/SelfRemoteHilfe" "$preview/Contents/MacOS/$NAME"
+  codesign --force --sign - "$preview"
+}
+
 [ "$(uname -s)" = Darwin ] || stop "this needs a Mac"
 case "$STEP" in
   all) build_core; build_swift; make_bundle; sign_bundle; make_zip ;;
   core) build_core ;;
   swift) build_swift ;;
   package) make_bundle; sign_bundle; make_zip ;;
+  tools) build_tools ;;
   *) stop "unknown step: $STEP" ;;
 esac

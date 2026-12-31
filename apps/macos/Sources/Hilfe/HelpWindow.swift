@@ -26,6 +26,7 @@ final class HelpWindow {
 
         let content = WholeView(rootView: HelpContent(model: model) { [weak self] size in self?.fit(size) })
         content.sizingOptions = []
+        content.takesFirstClick = { model.screen.view != .asking }
         window.contentView = content
         window.center()
         model.onViewChange = { [weak self] before, now in self?.enter(now, before: before) }
@@ -88,5 +89,9 @@ final class HelpWindow {
 
 /// The content reaches up to the top edge, the title bar is only there for its buttons.
 private final class WholeView<Content: View>: NSHostingView<Content> {
+    /// Someone who works in another window ends the session with one click, not with two. The question is the exception:
+    /// a click that was meant for something else must not answer it.
+    var takesFirstClick: () -> Bool = { true }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesFirstClick() }
     override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
 }
