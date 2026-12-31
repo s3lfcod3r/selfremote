@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use crate::bridge::Bridge;
 use crate::encoder::Encoder;
+use crate::log::{self, Event, Pictures, Problem};
 use crate::quality::{Congestion, Line, Picture};
 
 /// The id under which every client knows the whole screen.
@@ -21,6 +22,10 @@ const RAISE_PAUSE: Duration = Duration::from_secs(2);
 const RETRY: Duration = Duration::from_millis(100);
 const NO_SCREEN_PAUSE: Duration = Duration::from_millis(5);
 const PAUSED_NAP: Duration = Duration::from_millis(30);
+/// How often the log says how it goes, and how long a screen may stay without a picture.
+const REPORT: Duration = Duration::from_secs(5);
+const CANNOT_OPEN: i32 = 1;
+const GAVE_UP: i32 = 2;
 
 /// Where pictures come from. BGRx, the top row first.
 pub trait Screen {
@@ -87,7 +92,7 @@ impl Stream {
         shared.request_key();
         let inner = shared.clone();
         let thread = std::thread::Builder::new().name("picture".into()).spawn(move || match open() {
-            Some(screen) => Sender { bridge, shared: inner, screen, encoder: None, raised: Instant::now(), is_hardware: true }.run(),
+            Some(screen) => Sender { bridge, shared: inner, screen, encoder: None, raised: Instant::now(), is_hardware: true, report: Report::new() }.run(),
             None => on_broken(),
         });
         Self { shared, thread: thread.ok() }
@@ -110,6 +115,31 @@ struct Sender {
     encoder: Option<Encoder>,
     raised: Instant,
     is_hardware: bool,
+    report: Report,
+}
+
+/// What was sent since the last line in the log.
+struct Report { since: Instant, pictures: u32, bytes: u64 }
+
+impl Report {
+    fn new() -> Self {
+        Self { since: Instant::now(), pictures: 0, bytes: 0 }
+    }
+
+    fn write(&mut self, picture: Option<Picture>, rtt: u32) {
+        let time = self.since.elapsed();
+        if time < REPORT {
+            return;
+        }
+        match picture.filter(|_| self.pictures > 0) {
+            Some(p) => log::note(Event::Picture(Pictures {
+                fps: (self.pictures as f32 / time.as_secs_f32()).round() as u32, size: (p.width, p.height), kbps: p.bitrate / 1000,
+                sent: (self.bytes * 8 / time.as_millis().max(1) as u64) as u32, rtt,
+            })),
+            None => log::problem(Problem::NoPicture, 0),
+        }
+        *self = Self::new();
+    }
 }
 
 impl Sender {
@@ -126,7 +156,9 @@ impl Sender {
             if std::mem::take(&mut was_paused) {
                 self.screen.greet();
                 self.shared.request_key();
+                self.report = Report::new();
             }
+            self.report.write(self.encoder.as_ref().map(|e| e.picture), self.shared.line().rtt);
             let is_new = self.screen.look();
             let Some(source) = self.screen.size() else {
                 std::thread::sleep(NO_SCREEN_PAUSE);
@@ -166,7 +198,11 @@ impl Sender {
         self.encoder = None; // Some graphics cards allow only one at a time.
         self.encoder = Encoder::open(source, wanted, self.is_hardware);
         if let Some(encoder) = &self.encoder {
+            log::note(Event::Encoder(encoder.name()));
             eprintln!("picture: {} {}x{} {} fps {} kbit/s", encoder.name(), wanted.width, wanted.height, wanted.fps, wanted.bitrate / 1000);
+        }
+        if self.encoder.is_none() {
+            log::problem(Problem::Encoder, CANNOT_OPEN);
         }
         self.encoder.is_some()
     }
@@ -180,6 +216,8 @@ impl Sender {
         let (pixels, stride) = self.screen.pixels();
         match encoder.encode(pixels, stride, want_key) {
             Ok(Some(packet)) => {
+                self.report.pictures += 1;
+                self.report.bytes += packet.data.len() as u64;
                 let result = self.bridge.send_picture(DESKTOP, packet.is_key, time.as_micros() as u64, (double(points.0), double(points.1)), packet.data);
                 if result < 0 && packet.is_key {
                     self.shared.request_key();
@@ -188,6 +226,7 @@ impl Sender {
             Ok(None) => if want_key { self.shared.request_key() },
             Err(_) => {
                 // The video unit has given up. The processor always works.
+                log::problem(Problem::Encoder, GAVE_UP);
                 self.is_hardware = false;
                 self.encoder = None;
                 self.shared.request_key();

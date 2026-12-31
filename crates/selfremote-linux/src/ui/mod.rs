@@ -5,6 +5,7 @@ mod style;
 mod view;
 
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use iced::keyboard::key::Named;
@@ -14,7 +15,10 @@ use iced::{event, Event, Point, Size, Subscription, Task};
 
 use crate::bridge::{Network, Phase, Status, Tool};
 use crate::desk::Desk;
+use crate::log::{self, Answer, By, HAS_CRASHED};
+use crate::save::Saving;
 use crate::session::{Session, Shown};
+use crate::stream::lock;
 use crate::voice::VoiceState;
 use crate::{texts, SHOULD_QUIT, SHOULD_SHOW};
 use place::Place;
@@ -29,7 +33,7 @@ const COFFEE_PAGE: &str = "https://ko-fi.com/s3lfcod3r";
 const APP_ID: &str = "selfremote-hilfe";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum View { Connecting, Ready, Asking, Running, Ended, Declined, Offline, Refused, NoServer, Failed }
+pub enum View { Connecting, Ready, Asking, Running, Ended, Declined, Offline, Refused, NoServer, Failed, Crashed }
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum Message {
@@ -55,6 +59,7 @@ pub enum Message {
     Fold(bool),
     Restart,
     Coffee,
+    SaveLog,
     NextFocus { back: bool },
     Activate,
 }
@@ -67,6 +72,8 @@ pub struct App {
     pub shown: Shown,
     pub voice: VoiceState,
     pub elapsed: Duration,
+    pub saving: Saving,
+    saved: Arc<Mutex<Saving>>,
     pub is_small: bool,
     pub is_copied: bool,
     pub wants_control: bool,
@@ -80,11 +87,14 @@ pub struct App {
     is_declined: bool,
     is_gripped: bool,
     window: Option<Id>,
+    /// The content can be measured before the window is known.
+    early_size: Option<Size>,
     place: Place,
 }
 
 /// `server`: None when the program does not know who it belongs to.
-pub fn run(server: Option<String>) -> iced::Result {
+/// `is_after_crash`: only there to offer the log.
+pub fn run(server: Option<String>, is_after_crash: bool) -> iced::Result {
     let logo = image::load_from_memory(include_bytes!("../../../../apps/windows/Admin/Resources/AppIcon.png")).map(|i| i.into_rgba8()).unwrap_or_default();
     let (width, height) = logo.dimensions();
     let settings = window::Settings {
@@ -98,7 +108,7 @@ pub fn run(server: Option<String>) -> iced::Result {
         ..Default::default()
     };
     let handle = iced::widget::image::Handle::from_rgba(width, height, logo.into_raw());
-    let app = iced::application(move || App::new(server.clone(), handle.clone()), App::update, view::view)
+    let app = iced::application(move || App::new(server.clone(), handle.clone(), is_after_crash), App::update, view::view)
         .title(|_: &App| texts::program_name().to_string())
         .subscription(App::subscription)
         .style(|app: &App, _| iced::theme::Style { background_color: app.palette().card, text_color: app.palette().text })
@@ -109,12 +119,12 @@ pub fn run(server: Option<String>) -> iced::Result {
 }
 
 impl App {
-    fn new(server: Option<String>, logo: iced::widget::image::Handle) -> Self {
+    fn new(server: Option<String>, logo: iced::widget::image::Handle, is_after_crash: bool) -> Self {
         let mut app = Self {
-            view: if server.is_some() { View::Connecting } else { View::NoServer },
+            view: if is_after_crash { View::Crashed } else if server.is_some() { View::Connecting } else { View::NoServer },
             server: server.unwrap_or_default(), number: String::new(), status: Status::default(), shown: Shown::default(), voice: VoiceState::Quiet,
-            elapsed: Duration::ZERO, is_small: false, is_copied: false, wants_control: true, focus: None, is_dark: true, logo,
-            desk: Desk::start(), session: None, connecting: Instant::now(), running: None, is_declined: false, is_gripped: false, window: None, place: Place::default(),
+            elapsed: Duration::ZERO, saving: Saving::Idle, saved: Arc::default(), is_small: false, is_copied: false, wants_control: true, focus: None, is_dark: true, logo,
+            desk: Desk::start(), session: None, connecting: Instant::now(), running: None, is_declined: false, is_gripped: false, window: None, early_size: None, place: Place::default(),
         };
         if app.view == View::Connecting {
             app.start();
@@ -135,7 +145,8 @@ impl App {
         self.view = if self.session.is_some() { View::Connecting } else { View::Failed };
     }
 
-    fn finish(&mut self) {
+    fn finish(&mut self, by: By) {
+        log::note(log::Event::Ended(by));
         self.session = None;
         self.view = if self.is_declined { View::Declined } else { View::Ended };
     }
@@ -180,11 +191,15 @@ impl App {
             Message::Tick => return self.tick(),
             Message::Opened(id) => {
                 self.window = Some(id);
-                return window::scale_factor(id).map(Message::Scale);
+                let fit = self.early_size.take().map_or_else(Task::none, |size| self.place.fit(id, size));
+                return Task::batch([window::scale_factor(id).map(Message::Scale), fit]);
             }
             Message::Scale(scale) => self.place.scale = scale,
             Message::Moved(to) => self.place.moved(to),
-            Message::Fit(size) => if let Some(id) = self.window { return self.place.fit(id, size) },
+            Message::Fit(size) => match self.window {
+                Some(id) => return self.place.fit(id, size),
+                None => self.early_size = Some(size),
+            },
             Message::Resized(to) => if let Some(id) = self.window { return self.place.resized(id, to) },
             Message::Grip(is_gripped) => self.is_gripped = is_gripped,
             Message::Drag => if std::mem::take(&mut self.is_gripped) { return self.on_window(window::drag) },
@@ -196,18 +211,26 @@ impl App {
             }
             Message::Choose { control } => self.wants_control = control,
             Message::Answer(allow) => {
-                if self.session.as_ref().is_some_and(|s| s.answer(allow, self.wants_control)) { self.is_declined = !allow }
+                if self.session.as_ref().is_some_and(|s| s.answer(allow, self.wants_control)) {
+                    self.is_declined = !allow;
+                    log::note(log::Event::Answered(if !allow { Answer::No } else if self.wants_control { Answer::Control } else { Answer::View }));
+                }
                 return self.tick();
             }
             Message::SetControl(allowed) => if let Some(s) = &self.session { s.set_control(allowed); return self.tick() },
-            Message::SetMicrophone(is_on) => if let Some(s) = &self.session { s.set_microphone(is_on); return self.tick() },
+            Message::SetMicrophone(is_on) => if let Some(s) = &self.session {
+                log::note(log::Event::Microphone(is_on));
+                s.set_microphone(is_on);
+                return self.tick();
+            },
             Message::AnswerTool(allowed) => if let (Some(s), Some(tool)) = (&self.session, self.status.question) { s.set_tool(tool, allowed); return self.tick() },
             Message::Block(tool) => if let Some(s) = &self.session { s.set_tool(tool, false); return self.tick() },
             Message::ShowScreen => if let Some(s) = &self.session { s.show_screen() },
-            Message::End => self.finish(),
+            Message::End => self.finish(By::Person),
             Message::Fold(is_small) => (self.is_small, self.focus) = (is_small, None),
             Message::Restart => self.start(),
             Message::Coffee => open_page(COFFEE_PAGE),
+            Message::SaveLog => self.save_log(),
             Message::NextFocus { back } => self.move_focus(back),
             Message::Activate => if let Some(focused) = self.focus.clone() { return self.handle(focused) },
         }
@@ -223,13 +246,38 @@ impl App {
             return self.quit();
         }
         self.is_dark = self.desk.as_ref().is_none_or(Desk::is_dark);
+        self.saving = *lock(&self.saved);
+        if HAS_CRASHED.swap(false, Ordering::AcqRel) {
+            self.after_crash();
+        }
         self.look_at_session();
         if SHOULD_SHOW.swap(false, Ordering::AcqRel) { self.call_attention() } else { Task::none() }
     }
 
+    /// A part the session needs is gone. Nobody keeps access, and the person can save what happened.
+    fn after_crash(&mut self) {
+        if self.session.is_some() {
+            log::note(log::Event::Ended(By::Crash));
+        }
+        self.session = None;
+        if !self.desk.as_ref().is_some_and(Desk::is_alive) {
+            self.desk = Desk::start();
+        }
+        self.view = View::Crashed;
+    }
+
+    fn save_log(&mut self) {
+        let Some(desk) = self.desk.as_ref().filter(|_| self.saving != Saving::Asking) else { return };
+        let saved = self.saved.clone();
+        self.saving = Saving::Asking;
+        *lock(&saved) = Saving::Asking;
+        desk.save_log(Box::new(move |result| *lock(&saved) = result));
+    }
+
     fn look_at_session(&mut self) {
         let Some(session) = &self.session else { return };
-        self.status = session.status();
+        let before = std::mem::replace(&mut self.status, session.status());
+        log::compare(&before, &self.status);
         match self.status.phase {
             Phase::Asking => self.view = View::Asking,
             Phase::Running => {
@@ -237,7 +285,11 @@ impl App {
                 self.elapsed = self.running.get_or_insert_with(Instant::now).elapsed();
                 (self.shown, self.voice) = (session.shown(), session.voice_state());
             }
-            Phase::Over => self.finish(),
+            Phase::Over => self.finish(match (self.is_declined, before.interrupted) {
+                (true, _) => By::Person,
+                (_, true) => By::Timeout,
+                _ => By::Browser,
+            }),
             Phase::Ready if self.status.network == Network::Reachable => {
                 self.connecting = Instant::now();
                 self.number = session.number();
@@ -251,6 +303,10 @@ impl App {
     /// Moves the window where the person expects it: in front for a question, into the corner during a session.
     fn enter(&mut self, before: View) -> Task<Message> {
         (self.is_small, self.focus, self.is_copied) = (false, None, false);
+        if self.saving != Saving::Asking {
+            self.saving = Saving::Idle;
+            *lock(&self.saved) = Saving::Idle;
+        }
         let is_live = self.view == View::Running;
         if is_live {
             self.place.go_to_corner();
@@ -277,7 +333,7 @@ impl App {
     /// What Tab reaches, from top to bottom.
     fn focusable(&self) -> Vec<Message> {
         match self.view {
-            View::Ready => vec![Message::Copy],
+            View::Ready => vec![Message::Copy, Message::SaveLog],
             View::Asking => vec![Message::Choose { control: true }, Message::Choose { control: false }, Message::Answer(false), Message::Answer(true)],
             View::Running if self.is_small => vec![Message::Fold(false)],
             View::Running if self.status.question.is_some() => vec![Message::End, Message::AnswerTool(false), Message::AnswerTool(true)],
@@ -285,12 +341,14 @@ impl App {
                 let mut all = vec![Message::End, Message::Fold(true), Message::SetControl(!self.status.control), Message::SetMicrophone(self.voice != VoiceState::On)];
                 if self.status.files_allowed { all.push(Message::Block(Tool::Files)) }
                 if self.status.terminal_allowed { all.push(Message::Block(Tool::Terminal)) }
+                all.push(Message::SaveLog);
                 all
             }
-            View::Ended => vec![Message::Restart, Message::Coffee],
-            View::Declined | View::Offline | View::Refused => vec![Message::Restart],
-            View::NoServer | View::Failed => vec![Message::Close],
-            View::Connecting => vec![],
+            View::Ended => vec![Message::Restart, Message::SaveLog, Message::Coffee],
+            View::Declined | View::Offline | View::Refused => vec![Message::Restart, Message::SaveLog],
+            View::NoServer | View::Failed => vec![Message::Close, Message::SaveLog],
+            View::Crashed => vec![Message::SaveLog, Message::Close],
+            View::Connecting => vec![Message::SaveLog],
         }
     }
 

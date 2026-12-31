@@ -8,6 +8,7 @@ use super::icons::{self, icon};
 use super::style::{button_style, frame_style, switch_style, Look, Palette, MONO, MONO_MEDIUM, SEMIBOLD, WORDMARK};
 use super::{App, Message, View, FULL_WIDTH, SMALL_WIDTH};
 use crate::bridge::Tool;
+use crate::save::Saving;
 use crate::session::ScreenState;
 use crate::texts;
 use crate::voice::VoiceState;
@@ -50,6 +51,7 @@ fn main_panel(app: &App) -> Part<'_> {
     let body = body.push(match app.view {
         View::Connecting | View::Ready => number_panel(app),
         View::Asking => ask_panel(app),
+        View::Crashed => crash_panel(app),
         _ => message_panel(app),
     });
     column![header(app), container(body).padding(Padding { top: 14.0, right: 30.0, bottom: 26.0, left: 30.0 })].into()
@@ -95,7 +97,7 @@ fn number_panel(app: &App) -> Part<'_> {
         title(app, texts::your_number()), space().height(20), tiles, space().height(18),
         text(texts::trust()).size(15).font(SEMIBOLD).width(Fill).align_x(Center), space().height(4),
         text(texts::trust_text()).size(13).color(p.text_dim).width(Fill).align_x(Center),
-        space().height(20), copy, space().height(20), divider(p), space().height(16), state,
+        space().height(20), copy, space().height(20), divider(p), space().height(16), state, space().height(18), log_part(app),
     ].into()
 }
 
@@ -125,6 +127,14 @@ fn big<'a>(app: &App, name: &'a str, look: Look, message: Message) -> button::Bu
     pressable(app, container(text(name).size(17).font(SEMIBOLD)).center(Fill), look, message).width(Fill).height(52)
 }
 
+fn crash_panel(app: &App) -> Part<'_> {
+    column![
+        title(app, texts::crashed()), space().height(6), body_text(app, texts::crashed_text()), space().height(20),
+        big(app, texts::save_log(), Look::Main, Message::SaveLog), space().height(10), log_result(app), space().height(10),
+        big(app, texts::close(), Look::Plain, Message::Close),
+    ].into()
+}
+
 fn message_panel(app: &App) -> Part<'_> {
     let p = app.palette();
     let (name, content, action) = match app.view {
@@ -137,7 +147,7 @@ fn message_panel(app: &App) -> Part<'_> {
     };
     let message = if matches!(app.view, View::NoServer | View::Failed) { Message::Close } else { Message::Restart };
     let look = if matches!(app.view, View::Ended | View::Declined) { Look::Main } else { Look::Plain };
-    let mut all = column![title(app, name), space().height(6), body_text(app, content), space().height(20), big(app, action, look, message)].align_x(Center);
+    let mut all = column![title(app, name), space().height(6), body_text(app, content), space().height(20), big(app, action, look, message), space().height(14), log_part(app)].align_x(Center);
     if app.view == View::Ended {
         // Only after a session, never during one.
         let link = pressable(app, text(texts::coffee()).size(13), Look::Link, Message::Coffee).padding([2, 6]);
@@ -222,7 +232,26 @@ fn switches(app: &App) -> Part<'_> {
     if app.status.terminal_allowed {
         all = all.push(permission(app, icons::TERMINAL, if app.status.terminal_open { texts::terminal_open() } else { texts::terminal_allowed() }, Tool::Terminal));
     }
-    all.into()
+    all.push(log_part(app)).into()
+}
+
+/// Works without a session and without a server.
+fn log_part(app: &App) -> Part<'_> {
+    let p = app.palette();
+    let name = row![icon(icons::FILE, 18.0, p.text), text(texts::save_log()).size(14).font(SEMIBOLD)].spacing(8).align_y(Center);
+    let save = pressable_maybe(app, name, Look::Plain, Message::SaveLog, app.saving != Saving::Asking).padding([6, 12]);
+    column![save, log_result(app)].spacing(if app.saving > Saving::Asking { 8 } else { 0 }).width(Fill).align_x(Center).into()
+}
+
+fn log_result(app: &App) -> Part<'_> {
+    let note = |content: &'static str| text(content).size(13).color(app.palette().text_dim).width(Fill).align_x(Center);
+    match app.saving {
+        Saving::Idle | Saving::Asking => space().into(),
+        Saving::Saved => note(texts::log_saved()).into(),
+        Saving::InDownloads => column![note(texts::log_saved()), note(texts::log_in_downloads())].spacing(4).into(),
+        Saving::InHome => column![note(texts::log_saved()), note(texts::log_in_home())].spacing(4).into(),
+        Saving::Failed => note(texts::log_failed()).into(),
+    }
 }
 
 fn switch<'a>(app: &App, name: &'a str, is_on: bool, message: fn(bool) -> Message) -> Part<'a> {

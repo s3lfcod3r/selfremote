@@ -1,5 +1,6 @@
 //! Everything the desktop offers over D-Bus: sharing the screen under Wayland, dark or light, and
 //! keeping the screen on. Runs in one thread of its own.
+use std::mem::ManuallyDrop;
 use std::os::fd::OwnedFd;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -12,6 +13,7 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use zbus::zvariant::OwnedObjectPath;
 
 use crate::input::{Action, Injector};
+use crate::save::{self, Saving};
 use crate::share;
 
 const STOP_PATIENCE: Duration = Duration::from_secs(1);
@@ -23,7 +25,9 @@ pub enum ShareEvent { Ready(Grant), Failed, /** stopped from the panel of the de
 
 pub type Tell = Box<dyn Fn(ShareEvent) + Send>;
 
-enum Command { Awake(bool), Share { control: bool, tell: Tell }, Unshare, Input(ShareInput), Quit(mpsc::Sender<()>) }
+enum Command { Awake(bool), Share { control: bool, tell: Tell }, Unshare, Input(ShareInput), Save(Report), Quit(mpsc::Sender<()>) }
+
+pub type Report = Box<dyn Fn(Saving) + Send>;
 
 pub enum ShareInput { Do(Action), ReleaseAll }
 
@@ -37,11 +41,18 @@ impl Desk {
         let shared = is_dark.clone();
         std::thread::Builder::new().name("desktop".into()).spawn(move || {
             let Ok(runtime) = tokio::runtime::Builder::new_current_thread().enable_all().build() else { return };
-            let local = tokio::task::LocalSet::new();
+            // Never taken down: open connections to the desktop crash the program when their runtime goes first.
+            let runtime = ManuallyDrop::new(runtime);
+            let local = ManuallyDrop::new(tokio::task::LocalSet::new());
             local.spawn_local(follow_colors(shared));
             local.block_on(&runtime, run(receiver));
         }).ok()?;
         Some(Self { commands, is_dark })
+    }
+
+    /// False after its thread has crashed.
+    pub fn is_alive(&self) -> bool {
+        !self.commands.is_closed()
     }
 
     pub fn is_dark(&self) -> bool {
@@ -55,6 +66,11 @@ impl Desk {
     /// Lets the desktop ask which screen to show. `tell` hears what comes of it.
     pub fn share(&self, control: bool, tell: Tell) {
         let _ = self.commands.send(Command::Share { control, tell });
+    }
+
+    /// Asks where the log should go and writes it.
+    pub fn save_log(&self, report: Report) {
+        let _ = self.commands.send(Command::Save(report));
     }
 
     pub fn unshare(&self) {
@@ -98,6 +114,8 @@ async fn run(mut commands: UnboundedReceiver<Command>) {
             }
             Command::Unshare => end(sharing.take()).await,
             Command::Input(input) => if let Some((sender, _)) = &sharing { let _ = sender.send(input); },
+            // The person may take a while, everything else goes on.
+            Command::Save(report) => { tokio::task::spawn_local(async move { report(save::save().await) }); }
             Command::Quit(done) => {
                 end(sharing.take()).await;
                 if let Some(awake) = awake.take() {

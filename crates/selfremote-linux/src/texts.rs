@@ -17,6 +17,10 @@ fn language(read: impl Fn(&str) -> Option<String>) -> String {
     read("LANGUAGE").filter(|v| !v.is_empty()).unwrap_or(locale)
 }
 
+pub fn language_code() -> &'static str {
+    if is_german() { "de" } else { "en" }
+}
+
 macro_rules! texts {
     ($($name:ident: $german:literal, $english:literal;)*) => {
         $(pub fn $name() -> &'static str { if is_german() { $german } else { $english } })*
@@ -89,6 +93,15 @@ texts! {
     failed_title: "Das hat nicht geklappt", "That did not work";
     start_failed: "SelfRemote Hilfe konnte nicht starten. Lade das Programm neu herunter und öffne es noch einmal.",
         "SelfRemote Help could not start. Download the program again and open it once more.";
+    save_log: "Protokoll speichern", "Save log";
+    log_saved: "Gespeichert. Du kannst die Datei deinem Helfer schicken. Bildschirminhalte, Passwörter und Dateinamen stehen nicht darin.",
+        "Saved. You can send the file to the person helping you. It contains no screen contents, passwords or file names.";
+    log_in_downloads: "Die Datei liegt im Ordner für Downloads.", "The file is in your downloads folder.";
+    log_in_home: "Die Datei liegt in deinem persönlichen Ordner.", "The file is in your home folder.";
+    log_failed: "Das Protokoll konnte nicht gespeichert werden.", "The log could not be saved.";
+    crashed: "Ein Fehler ist aufgetreten", "Something went wrong";
+    crashed_text: "Die Fernhilfe ist beendet, niemand hat mehr Zugriff auf deinen Computer. Speichere bitte das Protokoll und schicke es deinem Helfer.",
+        "Remote help has ended, nobody has access to your computer any more. Please save the log and send it to the person helping you.";
     // Only on Linux
     screen_asking: "Dein Computer fragt dich jetzt, welchen Bildschirm du zeigen willst. Wähle ihn aus und bestätige. Soll die andere Person auch steuern, schalte dort den Fernzugriff ein.",
         "Your computer now asks which screen you want to show. Pick it and confirm. If the other person should also control it, switch on remote interaction there.";

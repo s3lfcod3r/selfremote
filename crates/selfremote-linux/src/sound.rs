@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::bridge::Bridge;
 use crate::encoder::Aac;
+use crate::log::{self, Problem};
 use crate::voice::Heard;
 
 const RATE: u32 = 48_000;
@@ -110,8 +111,8 @@ fn run(bridge: &Bridge, heard: &Heard, is_over: &AtomicBool, is_wanted: &AtomicB
 /// Returns when it should end or the device is gone.
 fn record(bridge: &Bridge, heard: &Heard, begin: Instant, should_end: impl Fn() -> bool) {
     let part = Aac::FRAMES * usize::from(CHANNELS);
-    let Some(mut device) = Device::record(Some("@DEFAULT_MONITOR@"), RATE, CHANNELS, part * 2) else { return };
-    let Some(mut encoder) = Aac::open(RATE, CHANNELS, BITRATE) else { return };
+    let Some(mut device) = Device::record(Some("@DEFAULT_MONITOR@"), RATE, CHANNELS, part * 2) else { return log::problem(Problem::Sound, 1) };
+    let Some(mut encoder) = Aac::open(RATE, CHANNELS, BITRATE) else { return log::problem(Problem::Sound, 2) };
     let (mut waiting, mut quiet) = (Vec::with_capacity(part * 4), QUIET_PARTS);
     while !should_end() && device.read(&mut waiting) {
         while waiting.len() >= part {

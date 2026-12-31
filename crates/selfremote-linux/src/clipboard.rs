@@ -24,6 +24,7 @@ impl Clipboard {
         let thread = std::thread::Builder::new().name("clipboard".into()).spawn(move || {
             let Ok(mut board) = arboard::Clipboard::new() else {
                 eprintln!("clipboard: not available");
+                crate::log::problem(crate::log::Problem::Clipboard, 0);
                 return;
             };
             let mut last = board.get_text().map(|t| hash(&t)).ok();

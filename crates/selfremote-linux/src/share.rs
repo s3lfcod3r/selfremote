@@ -9,6 +9,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use crate::desk::{Grant, ShareEvent, ShareInput, Tell};
 use crate::input::{Action, Press};
 use crate::keys;
+use crate::log::{self, portal_code, Event, Problem, ScreenWord};
 
 const BUTTONS: [i32; 3] = [0x110, 0x111, 0x112]; // left, right, middle
 
@@ -25,7 +26,10 @@ impl Open {
         if control {
             match open_control().await {
                 Ok(open) => return Ok(open),
-                Err(error) => eprintln!("sharing: no remote control: {error}"),
+                Err(error) => {
+                    eprintln!("sharing: no remote control: {error}");
+                    log::problem(Problem::Portal, portal_code(&error));
+                }
             }
         }
         Ok(Self::Watch(cast.create_session().await?))
@@ -101,6 +105,7 @@ pub async fn run(control: bool, mut input: UnboundedReceiver<ShareInput>, tell: 
         Ok(both) => both,
         Err(error) => {
             eprintln!("sharing: {error}");
+            log::problem(Problem::Portal, portal_code(&error));
             return tell(ShareEvent::Failed);
         }
     };
@@ -112,11 +117,13 @@ pub async fn run(control: bool, mut input: UnboundedReceiver<ShareInput>, tell: 
     let node = match answer {
         Some(Ok(grant)) => {
             let node = grant.node;
+            log::note(Event::Screen(if grant.can_control { ScreenWord::Control } else { ScreenWord::View }));
             tell(ShareEvent::Ready(grant));
             Some(node)
         }
         Some(Err(error)) => {
             eprintln!("sharing: {error}");
+            log::problem(Problem::Portal, portal_code(&error));
             tell(ShareEvent::Failed);
             None
         }
@@ -131,11 +138,15 @@ pub async fn run(control: bool, mut input: UnboundedReceiver<ShareInput>, tell: 
                 next = input.recv() => match next {
                     Some(input) => if let Open::Control(remote, session) = &open {
                         let to = Target { remote, session, node };
-                        if let Err(error) = to.take(input, &mut keyboard).await { eprintln!("input: {error}"); }
+                        if let Err(error) = to.take(input, &mut keyboard).await {
+                            eprintln!("input: {error}");
+                            log::problem(Problem::Input, portal_code(&error));
+                        }
                     },
                     None => break,
                 },
                 () = &mut end => {
+                    log::note(Event::Screen(ScreenWord::Stopped));
                     tell(ShareEvent::Ended);
                     return;
                 }

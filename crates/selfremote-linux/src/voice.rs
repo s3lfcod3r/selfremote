@@ -54,7 +54,10 @@ impl Voice {
         bridge.set_voice_state(CAN_TALK);
         let (player, parts) = channel::<Vec<i16>>();
         std::thread::spawn(move || while let Ok(first) = parts.recv() {
-            let Some(mut device) = Device::play(RATE, PART * 2) else { continue };
+            let Some(mut device) = Device::play(RATE, PART * 2) else {
+                crate::log::problem(crate::log::Problem::Sound, 3);
+                continue;
+            };
             device.write(&first);
             loop {
                 match parts.recv_timeout(PLAYER_IDLE) {
@@ -89,6 +92,7 @@ impl Voice {
         let (bridge, over, missing) = (self.bridge.clone(), is_over.clone(), self.is_missing.clone());
         let thread = std::thread::spawn(move || {
             if !read_microphone(&bridge, &over) {
+                crate::log::problem(crate::log::Problem::Microphone, 0);
                 missing.store(true, Ordering::Release);
                 bridge.set_voice_state(CAN_TALK);
             }

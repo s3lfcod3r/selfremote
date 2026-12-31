@@ -106,7 +106,10 @@ extern "C" fn on_control(context: *mut c_void, json: *const c_char) {
     let (listener, json) = unsafe { (&*(context as *const Listener), CStr::from_ptr(json)) };
     match serde_json::from_slice::<ControlEvent>(json.to_bytes()) {
         Ok(event) => listener(FromCore::Control(Box::new(event))),
-        Err(error) => eprintln!("message not understood: {error}"),
+        Err(error) => {
+            eprintln!("message not understood: {error}");
+            crate::log::problem(crate::log::Problem::Message, 0);
+        }
     }
 }
 

@@ -11,6 +11,7 @@ use crate::cast::CastScreen;
 use crate::clipboard::Clipboard;
 use crate::desk::{Desk, DeskInput, Grant, ShareEvent};
 use crate::input::{Action, Injector, Press, Translator};
+use crate::log::{self, Problem, ScreenWord};
 use crate::quality::{Budget, Choice, Line, Tier};
 use crate::sound::ComputerSound;
 use crate::stream::{lock, OpenScreen, Shared, Stream, DESKTOP};
@@ -47,7 +48,11 @@ pub struct Session {
 impl Session {
     pub fn start(desk: &Desk) -> Option<Self> {
         let (events, receiver) = channel();
-        let bridge = Arc::new(Bridge::start(events.clone(), Event::Core)?);
+        let Some(bridge) = Bridge::start(events.clone(), Event::Core) else {
+            log::problem(Problem::Core, 0);
+            return None;
+        };
+        let bridge = Arc::new(bridge);
         let voice = Arc::new(Mutex::new(Voice::new(bridge.clone())));
         let shown = Arc::default();
         let worker = Worker::new(bridge.clone(), voice.clone(), Arc::clone(&shown), desk.clone(), events.clone());
@@ -150,6 +155,7 @@ struct Worker {
     wants_sound: bool,
     line: Line,
     line_due: Option<Instant>,
+    knows_way: bool,
     files: Vec<PathBuf>,
     files_due: Option<(Instant, bool)>,
 }
@@ -159,7 +165,7 @@ impl Worker {
         Self {
             bridge, voice, shown, desk, events, is_wayland: is_wayland(), place: Arc::default(), shared: Arc::default(), stream: None,
             pointer: None, input: None, translator: Translator::default(), clipboard: None, sound: None, wants_sound: true,
-            line: Line::default(), line_due: None, files: Vec::new(), files_due: None,
+            line: Line::default(), line_due: None, knows_way: false, files: Vec::new(), files_due: None,
         }
     }
 
@@ -188,6 +194,7 @@ impl Worker {
             Event::Share(event) => self.on_share(event),
             Event::ShowScreen => self.start_stream(),
             Event::ScreenBroken => {
+                log::problem(Problem::NoScreen, 0);
                 self.stream = None;
                 self.show(|s| s.screen = ScreenState::Missing);
             }
@@ -215,7 +222,7 @@ impl Worker {
         let text = text.to_lowercase();
         if text.starts_with("client connected:") {
             self.desk.keep_awake(true);
-            (self.line, self.line_due) = (Line::default(), None);
+            (self.line, self.line_due, self.knows_way) = (Line::default(), None, false);
             self.shared.reset();
             if self.bridge.status().control {
                 self.start_clipboard();
@@ -266,6 +273,9 @@ impl Worker {
         match message.kind.as_str() {
             "link_quality" => {
                 let tier = Tier::parse(message.link_mode.as_deref().unwrap_or(""));
+                if tier != self.line.tier || !std::mem::replace(&mut self.knows_way, true) {
+                    log::note(log::Event::Way(tier));
+                }
                 let budget = self.line.budget.filter(|_| tier == self.line.tier);
                 self.change_line(Line { tier, rtt: message.rtt_ms.unwrap_or(0), budget, ..self.line });
             }
@@ -368,6 +378,7 @@ impl Worker {
         if lock(&self.shown).screen == ScreenState::Asking {
             return;
         }
+        log::note(log::Event::Screen(ScreenWord::Asking));
         self.show(|s| *s = Shown { screen: ScreenState::Asking, is_watch_only: false });
         (self.stream, self.input) = (None, None);
         let events = self.events.clone();
