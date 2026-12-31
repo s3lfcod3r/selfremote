@@ -482,7 +482,8 @@ mod platform_impl {
                 }
             }
             if let Ok(mut guard) = self.master_fd.lock() {
-                if let Some(fd) = guard.take() {
+                // A Mac waits here for the thread that still reads. Its stand-in for tests leaves the line open.
+                if let Some(fd) = guard.take().filter(|_| cfg!(not(target_os = "macos"))) {
                     unsafe {
                         close(fd);
                     }
