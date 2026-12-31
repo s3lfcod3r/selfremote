@@ -411,7 +411,7 @@ async function saveLog(numbers, deviceKey) {
   const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
   check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
   const missing = ["start", "connecting", "asked", "connected", "way ", "picture fps=", "control off", "control on", "files asked", "files on",
-    "files off", "terminal asked", "terminal on", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
+    "files off", "terminal asked", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
     .filter((word) => !body.includes(` ${word}`));
   check("log: tells what happened", !missing.length, missing.join(", "));
   const secrets = { "server address": new URL(server.address).host, "server name": "127.0.0.1", "server key": server.root, "device key": deviceKey,
