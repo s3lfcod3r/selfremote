@@ -4,6 +4,17 @@ const RTT_ENOUGH = 8;
 const RTT_SPREAD_MS = 35;
 const MOVING_FPS = 2;
 
+const DETOURS = {
+  ice_timeout: "Kein direkter Weg gefunden, wird weiter gesucht",
+  ice_failed: "Direkte Verbindung abgerissen, wird neu gesucht",
+  ice_disconnected: "Direkte Verbindung abgerissen, wird neu gesucht",
+  dc_closed: "Direkte Verbindung abgerissen, wird neu gesucht",
+  host_no_answer: "Das Gerät hat auf den direkten Weg nicht geantwortet",
+  unsupported: "Dieser Browser kann keine direkte Verbindung",
+};
+/** Why the picture goes over the server. */
+export const detourText = (link) => (link?.mode === "relay" && DETOURS[link.diagReason]) || "";
+
 /**
  * The latest answer times. A still picture starts them over: the Wi-Fi of phones
  * and tablets dozes off then and answers late, which nobody notices.

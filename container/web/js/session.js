@@ -3,17 +3,17 @@
 import { tell } from "./api.js";
 import { FilesPanel } from "./files-panel.js";
 import { RemoteInput } from "./input.js";
-import { answerTimes, isUnsteady } from "./line.js";
+import { answerTimes, detourText, isUnsteady } from "./line.js";
 import { html, icon } from "./markup.js";
 import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
+import { isPicture, takePicture } from "./pictures.js";
 import { keepScreenOn, qualityMessage, readQuality, saveQuality } from "./settings.js";
 import { splitter } from "./splitter.js";
 import { TerminalPanel } from "./terminal-panel.js";
 import { BrowserClient } from "./transport.js";
 import { Voice } from "./voice.js";
+import { DESKTOP_WINDOW, RemoteWindows } from "./windows.js";
 
-const FULL_DESKTOP = "__openuu_full_desktop__";
-const DESKTOP_WINDOW = 0x7fffff00;
 const CODEC = { h264: 1, hevc: 2 };
 const MAX_FPS = 60;
 const ANSWER_MS = 25_000; // until the other computer reacts at all
@@ -53,6 +53,7 @@ export class Session {
   #startedAt = 0;
   #isOver = false;
   #window = DESKTOP_WINDOW;
+  #own = null;
   #link = null;
   #times = [];
   #host = {};
@@ -78,7 +79,9 @@ export class Session {
       },
       onTelemetry: (link) => client === this.#client && this.#showLink(link),
       onTransportUpgraded: () => this.#send({ type: "request_keyframe", window_id: this.#window }),
+      onRelayFallback: () => this.isOpen && this.#send({ type: "request_keyframe", window_id: this.#window }),
       onVideoFrame: (codec, flags, id, at, width, height, data) => {
+        if (this.windows?.decode(codec, flags, id, at, width, height, data)) return;
         this.#window = id;
         this.#decoder?.decodePacket(codec, flags, at, width, height, data);
       },
@@ -163,8 +166,8 @@ export class Session {
     });
   }
   #startAgain() {
-    this.#decoder.close();
-    this.#startPicture(this.#box.querySelector("canvas"));
+    this.windows.closeMenus();
+    this.windows.start();
     this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
   }
   #showWaiting(text) {
@@ -181,14 +184,26 @@ export class Session {
     const { name } = this.#options;
     const isAndroid = /android/i.test(this.#host.os ?? "");
     box.innerHTML = String(html`<div class="ses"><div class="tools"><span class="wer">${name}</span><span class="grow"></span>
-      ${tool("sound", "vol", "Ton", true)}${tool("voice", "mic", "Sprechen")}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${tool("keys", "kb", "Tasten und Bild")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
+      ${tool("sound", "vol", "Ton", true)}${tool("voice", "mic", "Sprechen")}${tool("files", "file", "Dateien")}${!isAndroid && tool("terminal", "term", "Befehlszeile")}${!isAndroid && tool("windows", "win", "Fenster")}${tool("keys", "kb", "Tasten und Bild")}${"documentPictureInPicture" in window && tool("detach", "out", "Ablösen")}${tool("full", "full", "Vollbild")}<button class="btn bad" data-s="end">Trennen</button></div>
       <p class="nur-sehen" role="status" hidden></p>
       <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
       <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
-      <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div></div><div class="teiler" role="separator" aria-orientation="vertical" aria-label="Breite der Befehlszeile" tabindex="0" hidden></div><div class="term" hidden></div><section class="dateien" aria-label="Dateien" hidden></section></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
-      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span data-voice role="status"></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
+      <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div><div class="menu fenster" hidden></div></div><div class="teiler" role="separator" aria-orientation="vertical" aria-label="Breite der Befehlszeile" tabindex="0" hidden></div><div class="term" hidden></div><section class="dateien" aria-label="Dateien" hidden></section></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
+      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span data-detour></span><span data-voice role="status"></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
+    // Everything of the session, also while it is in a window of its own.
+    box = this.#box = box.querySelector(".ses");
     const canvas = box.querySelector("canvas");
-    this.#startPicture(canvas);
+    this.windows = new RemoteWindows({
+      menu: box.querySelector(".fenster"), view: box.querySelector(".vp"), canvas, send: this.#send, toast: this.#options.toast,
+      signal: this.#listeners.signal, size: () => [this.#decoder.logicalWidth, this.#decoder.logicalHeight],
+      start: (app, id) => {
+        this.input?.releaseAll();
+        this.#decoder?.close();
+        this.#window = id;
+        this.#startPicture(canvas, app, id);
+      },
+    });
+    this.windows.start();
     this.input = new RemoteInput({
       canvas, pointer: box.querySelector(".zeiger"), field: box.querySelector(".keys"), bar: box.querySelector(".leiste"), menu: box.querySelector(".menu"), isAndroid, send: this.#send,
       setQuality: (id) => {
@@ -199,14 +214,14 @@ export class Session {
         box.querySelector(".menu").hidden = true;
         box.querySelector("[data-s=keys]").setAttribute("aria-pressed", "false");
       },
-      windowId: () => this.#window, size: () => [this.#decoder.logicalWidth, this.#decoder.logicalHeight],
+      windowId: () => this.#window, menuAt: (at) => this.windows.menuAt(at), size: () => [this.#decoder.logicalWidth, this.#decoder.logicalHeight],
     });
     const { toast } = this.#options;
     this.files = new FilesPanel({ box: box.querySelector(".dateien"), name, client: { sendFileTransfer: (...file) => this.#client.sendFileTransfer(...file) }, send: this.#send, toast });
     this.terminal = new TerminalPanel({ box: box.querySelector(".term"), send: this.#send });
     this.voice = new Voice({ send: this.#send, onChange: () => this.#showVoice() });
     splitter(box.querySelector(".teiler"), box.querySelector(".sb"));
-    box.querySelector(".ses").addEventListener("click", this.#onTool, { signal: this.#listeners.signal });
+    box.addEventListener("click", this.#onTool, { signal: this.#listeners.signal });
     // Closing the page is a goodbye, switching to another app is not.
     window.addEventListener("pagehide", (e) => !e.persisted && this.end("ended"), { signal: this.#listeners.signal });
     keepScreenOn(this.#listeners.signal);
@@ -219,7 +234,7 @@ export class Session {
     this.input.focus();
   }
 
-  #startPicture(canvas) {
+  #startPicture(canvas, app, id) {
     const paint = canvas.getContext("2d", { desynchronized: true });
     const waiting = this.#box.querySelector(".leer");
     const show = (_, frame) => {
@@ -227,12 +242,13 @@ export class Session {
         canvas.width = frame.displayWidth;
         canvas.height = frame.displayHeight;
         this.input?.onPictureSize();
+        this.windows.place();
       }
       paint.drawImage(frame, 0, 0);
       frame.close();
       waiting.hidden = true;
     };
-    this.#decoder = new WindowVideoDecoder(DESKTOP_WINDOW, show,
+    this.#decoder = new WindowVideoDecoder(id, show,
       () => this.#send({ type: "request_keyframe", window_id: this.#window }),
       () => {
         this.#hevc = false;
@@ -240,7 +256,7 @@ export class Session {
       });
     this.#sendQuality();
     this.#send({
-      type: "start_session", bundle_id: FULL_DESKTOP, window_id: DESKTOP_WINDOW, max_fps: MAX_FPS,
+      type: "start_session", bundle_id: app, window_id: id, max_fps: MAX_FPS,
       codec: this.#hevc ? CODEC.hevc : CODEC.h264,
     });
   }
@@ -254,6 +270,8 @@ export class Session {
     if (event.type === "clipboard_sync" && event.clip_kind === 0 && event.text && event.text.length <= MAX_CLIPBOARD_LEN) {
       navigator.clipboard.writeText(event.text).catch(() => {});
     }
+    if (event.type === "clipboard_sync" && isPicture(event)) takePicture(event).catch(() => {});
+    this.windows.receive(event);
     if (event.type === "cursor") this.#showCursor(event);
     if (event.type === "host_state") {
       this.#showControl(event.can_control);
@@ -286,6 +304,7 @@ export class Session {
     if (!this.isOpen) return;
     this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode]
       ? LINKS[link.mode] + (isUnsteady(this.#times) ? ", Leitung schwankt" : "") : "Verbindung wird aufgebaut";
+    this.#box.querySelector("[data-detour]").textContent = detourText(link);
     this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] && !isUnsteady(this.#times) ? "" : "warn"}`;
     this.#box.querySelector("[data-rtt]").textContent = link?.rttMs ? `${link.rttMs} ms` : "";
   }
@@ -331,12 +350,49 @@ export class Session {
         find(".teiler").hidden = !find(".term").hidden;
         if (toggle(find(".term"))) return this.terminal.open();
         break;
-      case "keys": return toggle(find(".menu"));
+      case "keys":
+        find(".fenster").hidden = true;
+        return toggle(find(".menu"));
+      case "windows":
+        find(".menu").hidden = true;
+        if (toggle(find(".fenster"))) this.windows.open();
+        return;
+      case "detach": await this.#detach(); break;
       case "full": await this.#fullScreen(); break;
       default: return;
     }
     this.input.focus();
   };
+  /** Moves the session into a window of its own that stays in front, and back when it is closed. */
+  async #detach() {
+    if (this.#own) return this.#own.close();
+    const home = this.#box.parentElement;
+    try {
+      const { width, height } = this.#box.getBoundingClientRect();
+      const own = (this.#own = await documentPictureInPicture.requestWindow({ width: Math.round(width * 0.7), height: Math.round(height * 0.7) }));
+      if (this.#isOver) return own.close();
+      for (const { name, value } of document.documentElement.attributes) own.document.documentElement.setAttribute(name, value);
+      for (const link of document.querySelectorAll("link[rel=stylesheet]")) own.document.head.append(link.cloneNode());
+      own.document.title = this.#options.name;
+      own.document.body.className = "abgeloest";
+      own.document.body.append(this.#box);
+      const settle = () => {
+        this.input?.onPictureSize();
+        this.windows.place();
+      };
+      own.addEventListener("resize", settle);
+      own.addEventListener("pagehide", () => {
+        this.#own = null;
+        if (this.#isOver) return;
+        this.input.releaseAll();
+        home.append(this.#box);
+        settle();
+      });
+    } catch {
+      this.#own = null;
+      this.#options.toast("Der Browser erlaubt kein eigenes Fenster");
+    }
+  }
   async #fullScreen() {
     if (document.fullscreenElement) return document.exitFullscreen();
     try {
@@ -364,6 +420,8 @@ export class Session {
     this.#isOver = true;
     clearTimeout(this.#answerTimer);
     if (this.isOpen) this.#report(true);
+    this.#own?.close();
+    this.windows?.closeMenus();
     this.input?.close();
     this.terminal?.close();
     this.files?.close();

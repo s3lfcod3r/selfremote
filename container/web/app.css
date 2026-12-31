@@ -151,3 +151,7 @@ a.btn{color:inherit;text-decoration:none}a.btn.pri{color:#05110d}
 .leiste button:active{background:var(--wash)}.leiste button[aria-pressed=true]{background:var(--self-teal);color:#05110d}
 .zeiger{position:absolute;left:0;top:0;width:24px;height:24px;overflow:visible;pointer-events:none;fill:#fff;stroke:#05080b;stroke-width:1.5;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgb(0 0 0 / .5))}
 .zeiger .strich,.zeiger.text .pfeil{display:none}.zeiger.text .strich{display:inline;fill:none;stroke:#fff;stroke-width:2;paint-order:stroke}
+/* Einzelne Fenster und das abgeloeste Fenster */
+.aufklapp{position:absolute;z-index:2;pointer-events:none;box-shadow:0 6px 18px rgb(0 0 0 / .45)}
+.fenster{width:320px}.menu.fenster .row{min-width:0;gap:10px;padding:6px 0}.menu.fenster img,.menu.fenster svg{flex:none}.fenster .lang{overflow-wrap:anywhere}.fenster .hinweis{margin:8px 10px;font-size:13px}
+.abgeloest{margin:0;height:100vh;container-type:inline-size}.abgeloest .ses{height:100vh}

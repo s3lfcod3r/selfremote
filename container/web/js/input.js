@@ -3,6 +3,7 @@
 // as key codes.
 import { KeyBar } from "./key-bar.js";
 import { html } from "./markup.js";
+import { pictureMessage } from "./pictures.js";
 import { isTouchpad, opensKeyboard, QUALITIES, readQuality, saveOpensKeyboard, saveTouchpad } from "./settings.js";
 import { TouchInput } from "./touch.js";
 
@@ -74,6 +75,7 @@ export class RemoteInput {
   #touch;
   #bar = null;
   #move = null;
+  #menu = null;
   #cursor = "arrow";
   #touchedAt = -Infinity;
   #keyboardTimer;
@@ -141,10 +143,16 @@ export class RemoteInput {
     const [w, h] = size();
     return { x: part(e.clientX, box.left, box.width, width) * w, y: part(e.clientY, box.top, box.height, height) * h };
   }
+  /** The menu under the pointer or the window itself. Until it is let go, a button stays with what it was pressed on. */
+  #target(e, kind) {
+    const isHeld = kind === MOUSE.drag || kind === MOUSE.up;
+    const menu = isHeld && !this.#menu ? null : this.#o.menuAt?.(e) ?? (isHeld ? this.#menu : null);
+    this.#menu = kind === MOUSE.up ? null : menu;
+    return menu ?? { window_id: this.#o.windowId(), ...this.#point(e) };
+  }
   #mouse(kind, e, button = 0, count = 1) {
     this.#o.send({
-      type: "mouse", window_id: this.#o.windowId(), ...this.#point(e), event_type: kind, button,
-      click_count: count, modifiers: modifiersOf(e),
+      type: "mouse", ...this.#target(e, kind), event_type: kind, button, click_count: count, modifiers: modifiersOf(e),
     });
   }
   #countClicks(e) {
@@ -177,7 +185,8 @@ export class RemoteInput {
   }
   // At most one move per picture, a fast mouse reports far more.
   #moveLater(e) {
-    if (!this.#move) requestAnimationFrame(() => this.#sendMove());
+    // Of the window the picture is in: another one stands still while it is covered.
+    if (!this.#move) this.#o.canvas.ownerDocument.defaultView.requestAnimationFrame(() => this.#sendMove());
     this.#move = e;
   }
   #sendMove() {
@@ -240,7 +249,7 @@ export class RemoteInput {
   }
   #scroll(e, move) {
     this.#o.send({
-      type: "scroll", window_id: this.#o.windowId(), ...this.#point(e), ...move, modifiers: modifiersOf(e),
+      type: "scroll", ...this.#target(e, MOUSE.move), ...move, modifiers: modifiersOf(e),
     });
   }
   #onWheel(e) {
@@ -318,11 +327,15 @@ export class RemoteInput {
     }
     this.#clear();
   }
-  #onPaste(e) {
+  async #onPaste(e) {
     e.preventDefault();
     const text = e.clipboardData.getData("text/plain");
     if (text) {
       this.#o.send({ type: "clipboard_sync", content_hash: `web-${Date.now()}`, clip_kind: 0, text });
+    } else if (e.clipboardData.files.length) {
+      const message = await pictureMessage(e.clipboardData.files[0]).catch(() => null);
+      if (!message || this.#stop.signal.aborted) return;
+      this.#o.send(message);
     }
     this.#tap(LETTERS.V, MODIFIER.ctrl);
   }
