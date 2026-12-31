@@ -1,4 +1,5 @@
 @testable import AdminLogic
+import CoreGraphics
 import XCTest
 
 final class InputTests: XCTestCase {

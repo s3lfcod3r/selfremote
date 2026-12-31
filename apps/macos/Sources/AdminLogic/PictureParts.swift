@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// A packet taken apart: the settings of the decoder and the pictures, without start marks.
