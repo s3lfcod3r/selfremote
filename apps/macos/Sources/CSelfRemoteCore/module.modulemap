@@ -1,0 +1,4 @@
+module CSelfRemoteCore {
+    header "../../../../crates/selfremote-core/include/selfremote_core.h"
+    export *
+}

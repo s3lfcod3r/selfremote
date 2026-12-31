@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.selfremote.help</string>
+    <key>CFBundleExecutable</key><string>SelfRemote-Hilfe</string>
+    <key>CFBundleName</key><string>SelfRemote-Hilfe</string>
+    <key>CFBundleDisplayName</key><string>SelfRemote-Hilfe</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+    <key>CFBundleVersion</key><string>@VERSION@</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSSupportsAutomaticTermination</key><false/>
+    <key>NSSupportsSuddenTermination</key><false/>
+    <key>ATSApplicationFontsPath</key><string>Fonts</string>
+    <key>NSHumanReadableCopyright</key><string>SelfRemote, MIT License. Fonts: SIL Open Font License.</string>
+    <key>NSScreenCaptureUsageDescription</key><string>The person you allow sees your screen.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>If the person helping you is in the same network, the connection takes the short way.</string>
+</dict>
+</plist>

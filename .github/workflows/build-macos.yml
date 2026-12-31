@@ -1,0 +1,86 @@
+# Only builds and tests the help program for the Mac. Nothing is published.
+name: Mac
+
+on:
+  push:
+    branches: [mac-hilfe]
+    paths:
+      - apps/macos/**
+      - scripts/build-macos.sh
+      - .github/workflows/build-macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Versions
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          sw_vers; swift --version; rustc --version; node --version
+
+      - name: No foreign servers
+        run: node scripts/check-foreign-servers.mjs
+
+      - name: Core
+        run: scripts/build-macos.sh core
+
+      - name: Unit tests
+        run: swift test --package-path apps/macos
+
+      - name: Program
+        run: scripts/build-macos.sh swift
+
+      - name: Bundle, signature and zip
+        run: scripts/build-macos.sh package
+
+      - name: Starts without a server and stays open
+        run: |
+          build/macos/SelfRemote-Hilfe.app/Contents/MacOS/SelfRemote-Hilfe &
+          program=$!
+          sleep 10
+          kill -0 "$program" || { echo "the program ended by itself"; exit 1; }
+          if lsof -a -p "$program" -i -n -P; then echo "it uses the network without a server"; exit 1; fi
+          kill "$program"
+
+      - name: Core against the server of this repository
+        run: |
+          npm ci --prefix container --omit=dev --ignore-scripts --no-audit --no-fund
+          clang -arch arm64 -mmacosx-version-min=14.0 -I crates/selfremote-core/include apps/macos/tools/core-check.c \
+            -L build/macos/core -lselfremote_core -liconv -framework Security -framework SystemConfiguration \
+            -framework CoreFoundation -framework IOKit -framework AppKit -o build/macos/core-check
+          node apps/macos/tools/server-check.mjs core build/macos/core-check
+
+      - name: Program against the server of this repository
+        run: |
+          echo 'import CoreGraphics; print(CGPreflightScreenCaptureAccess())' > "$RUNNER_TEMP/screen.swift"
+          if [ "$(swift "$RUNNER_TEMP/screen.swift")" = true ]; then
+            node apps/macos/tools/server-check.mjs app build/macos/SelfRemote-Hilfe.app
+          else
+            echo "::warning::NOT TESTED: this runner may not record the screen, so the program shows no number here."
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SelfRemote-Hilfe-Mac
+          path: build/macos/SelfRemote-Hilfe-Mac.zip
+          if-no-files-found: error
+          retention-days: 3
