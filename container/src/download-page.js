@@ -18,6 +18,7 @@ const PROGRAMS = {
   android: { file: "SelfRemote-Hilfe.apk", type: "application/vnd.android.package-archive", name: "Android" },
   // Only offered in the web interface.
   admin: { file: "SelfRemote-Admin.exe", type: "application/octet-stream", isPrivate: true },
+  "admin-mac": { file: "SelfRemote-Admin-Mac.zip", type: "application/zip", isPrivate: true },
 };
 const LINK = new RegExp(`^(/h/(${TOKEN}))(/.+)?$`);
 const MAX_DOWNLOADS = 20;

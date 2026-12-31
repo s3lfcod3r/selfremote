@@ -1,7 +1,7 @@
-// The place for the server in the zip of the Mac program: a file of its own in
+// The place for the server in the zip of a Mac program: a file of its own in
 // the app that the signature leaves out. It is stored as it is, so that it can
 // be replaced in place, but a zip also keeps a checksum of it in two places.
-const PLACE = "SelfRemote-Hilfe.app/Contents/Resources/en.lproj/locversion.plist";
+const PLACE = /^SelfRemote-(Hilfe|Admin)\.app\/Contents\/Resources\/en\.lproj\/locversion\.plist$/;
 const COMMENT_LEN = 576; // the version and room, see program-version.js
 const END_LEN = 22;
 const MAX_LIST = 8 * 1024 * 1024;
@@ -16,7 +16,7 @@ export function findZipPlace(read, size, blockLength) {
   const list = read(end.readUInt32LE(12), listAt);
   for (let at = 0; at + 46 <= list.length && list.readUInt32LE(at) === 0x02014b50;) {
     const nameLength = list.readUInt16LE(at + 28);
-    if (list.toString("utf8", at + 46, at + 46 + nameLength) === PLACE) {
+    if (PLACE.test(list.toString("utf8", at + 46, at + 46 + nameLength))) {
       // Plain, not encrypted, and without sizes that only follow later.
       const isPlain = list.readUInt16LE(at + 10) === 0 && (list.readUInt16LE(at + 8) & 0b1001) === 0;
       if (!isPlain || list.readUInt32LE(at + 20) !== blockLength || list.readUInt32LE(at + 24) !== blockLength) return null;

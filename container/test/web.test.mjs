@@ -20,6 +20,7 @@ import { createApp } from "../src/app.js";
 import { parseNetworks, PRIVATE_NETWORKS } from "../src/client-address.js";
 import { openDatabase } from "../src/database.js";
 import { isAtHome } from "../src/web-server.js";
+import { findZipPlace } from "../src/zip-block.js";
 import { deriveDeviceCode } from "../../worker/src/register.js";
 import { proofOf, seal, unseal } from "../web/js/vault.js";
 import { issue, lookupHeaders, newKey, revoke, root } from "./keys.mjs";
@@ -99,7 +100,7 @@ const lookup = (code, key, cert) =>
 
 test("without a login only the login page answers", async () => {
   assert.equal((await web("/")).status, 200);
-  for (const path of ["/api/state", "/download/admin", "/ping", "/v1/resolve/123456789"]) {
+  for (const path of ["/api/state", "/download/admin", "/download/admin-mac", "/ping", "/v1/resolve/123456789"]) {
     assert.equal((await web(path)).status, 401, path);
   }
   for (const name of ["browser", "block", "list", "address", "page", "browser-control", "computer", "help", "vault", "backup-saved"]) {
@@ -405,9 +406,9 @@ test("an app gets the server too and stays signed", async () => {
   }
 });
 
-/** A zip with the app of the Mac, as small as possible. */
-function fakeMac(block) {
-  const files = [["SelfRemote-Hilfe.app/Contents/Info.plist", Buffer.from("info")], ["SelfRemote-Hilfe.app/Contents/Resources/en.lproj/locversion.plist", block]];
+/** A zip with an app of the Mac, as small as possible. */
+function fakeMac(block, app = "SelfRemote-Hilfe") {
+  const files = [[`${app}.app/Contents/Info.plist`, Buffer.from("info")], [`${app}.app/Contents/Resources/en.lproj/locversion.plist`, block]];
   const [bodies, list] = [[], []];
   let at = 0;
   for (const [name, data] of files) {
@@ -442,6 +443,30 @@ test("the zip for the Mac gets the server and right checksums", async () => {
     assert.deepEqual(Buffer.from(await answer.arrayBuffer()), fakeMac(serverBlock(open, (await state()).root)));
   } finally {
     rmSync(path);
+    await post("page", { on: false, title: "", text: "" });
+  }
+});
+
+test("the admin program for the Mac is filled and only for the owner", async () => {
+  const path = join(folder, "programs", "SelfRemote-Admin-Mac.zip");
+  writeFileSync(path, fakeMac(serverBlock(), "SelfRemote-Admin"));
+  await post("page", { on: true, title: "", text: "" });
+  try {
+    assert.equal((await state()).programs["admin-mac"].needsAddress, true);
+    await post("address", { address: "remote.example.invalid" });
+    const { root, programs } = await state();
+    assert.equal(programs["admin-mac"].version, "1.4.0");
+    const answer = await web("/download/admin-mac");
+    assert.equal(answer.status, 200);
+    assert.match(answer.headers["content-disposition"], /"SelfRemote-Admin-Mac-1\.4\.0\.zip"/);
+    assert.equal(Number(answer.headers["content-length"]), fakeMac(serverBlock("https://remote.example.invalid", root), "SelfRemote-Admin").length);
+    const { token } = (await post("link")).json();
+    for (const path of ["/download/admin-mac", `/h/${token}/admin-mac`]) assert.equal((await fetch(open + path)).status, 404, path);
+    for (const path of ["/", `/h/${token}`]) assert.ok(!(await (await fetch(open + path)).text()).includes("admin"), path);
+    assert.equal(findZipPlace((n, p) => fakeMac(serverBlock(), "Other").subarray(p, p + n), fakeMac(serverBlock(), "Other").length, 512), null);
+  } finally {
+    rmSync(path);
+    await post("address", { address: "" });
     await post("page", { on: false, title: "", text: "" });
   }
 });
