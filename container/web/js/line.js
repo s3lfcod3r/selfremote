@@ -3,6 +3,8 @@ const RTT_SAMPLES = 20;
 const RTT_ENOUGH = 8;
 const RTT_SPREAD_MS = 35;
 const MOVING_FPS = 2;
+const STILL_MS = 2000;
+const SILENT_MS = 3500; // the page asks every two seconds
 
 const DETOURS = {
   ice_timeout: "Kein direkter Weg gefunden, wird weiter gesucht",
@@ -22,6 +24,12 @@ export const detourText = (link) => (link?.mode === "relay" && DETOURS[link.diag
 export function answerTimes(times, rttMs, fps) {
   return rttMs && fps >= MOVING_FPS ? [...times, rttMs].slice(-RTT_SAMPLES) : [];
 }
+
+/** The counter only moves with a new picture, so without one it would keep its last number. */
+export const currentFps = (fps, pictureAt, now) => (now - pictureAt > STILL_MS ? 0 : fps);
+
+/** True when neither an answer nor a picture came for a while: what is on the screen is old then. */
+export const isSilent = (answerAt, pictureAt, now) => answerAt > 0 && now - Math.max(answerAt, pictureAt) > SILENT_MS;
 
 /** True when the answers take very different times, which is typical for weak Wi-Fi. */
 export function isUnsteady(times) {

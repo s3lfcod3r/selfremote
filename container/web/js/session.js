@@ -3,7 +3,7 @@
 import { tell } from "./api.js";
 import { FilesPanel } from "./files-panel.js";
 import { RemoteInput } from "./input.js";
-import { answerTimes, detourText, isUnsteady } from "./line.js";
+import { answerTimes, currentFps, detourText, isSilent, isUnsteady } from "./line.js";
 import { html, icon } from "./markup.js";
 import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
 import { isPicture, takePicture } from "./pictures.js";
@@ -298,15 +298,22 @@ export class Session {
       ? `url(data:image/png;base64,${png}) ${Math.round(x) || 0} ${Math.round(y) || 0}, auto` : CURSORS[kind] ?? "default";
   }
 
+  get #fps() { return currentFps(this.#decoder?.fps ?? 0, this.#decoder?.lastOutputAt ?? 0, performance.now()); }
   #showLink(link) {
     this.#link = link;
-    this.#times = answerTimes(this.#times, link?.rttMs, this.#decoder?.fps ?? 0);
+    this.#times = answerTimes(this.#times, link?.rttMs, this.#fps);
     if (!this.isOpen) return;
-    this.#box.querySelector("[data-link]").textContent = LINKS[link?.mode]
-      ? LINKS[link.mode] + (isUnsteady(this.#times) ? ", Leitung schwankt" : "") : "Verbindung wird aufgebaut";
+    this.#showState();
+  }
+  #showState() {
+    const link = this.#link;
+    const isQuiet = isSilent(this.#client?.answerAt ?? 0, this.#decoder?.lastOutputAt ?? 0, performance.now());
+    const isShaky = isQuiet || isUnsteady(this.#times);
+    this.#box.querySelector("[data-link]").textContent = !LINKS[link?.mode] ? "Verbindung wird aufgebaut"
+      : isQuiet ? "Gerät antwortet gerade nicht, Bild steht" : LINKS[link.mode] + (isShaky ? ", Leitung schwankt" : "");
     this.#box.querySelector("[data-detour]").textContent = detourText(link);
-    this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] && !isUnsteady(this.#times) ? "" : "warn"}`;
-    this.#box.querySelector("[data-rtt]").textContent = link?.rttMs ? `${link.rttMs} ms` : "";
+    this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] && !isShaky ? "" : "warn"}`;
+    this.#box.querySelector("[data-rtt]").textContent = link?.rttMs && !isQuiet ? `${link.rttMs} ms` : "";
   }
   #showNumbers() {
     const seconds = Math.floor((Date.now() - this.#startedAt) / 1000);
@@ -314,7 +321,8 @@ export class Session {
     const canvas = this.#box.querySelector("canvas");
     const put = (name, text) => (this.#box.querySelector(`[data-${name}]`).textContent = text);
     put("time", `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`);
-    put("fps", `${Math.round(this.#decoder.fps)} Bilder/s`);
+    put("fps", `${Math.round(this.#fps)} Bilder/s`);
+    this.#showState();
     put("size", this.#box.querySelector(".leer").hidden ? `${canvas.width} × ${canvas.height}` : "");
   }
 

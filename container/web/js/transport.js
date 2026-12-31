@@ -149,6 +149,7 @@ export class BrowserClient {
     this.p2pActive = false;
     this.linkMode = "racing"; // "racing" | "p2p_lan" | "p2p_wan" | "relay"
     this.rttMs = 0;
+    this.answerAt = 0;
     this.helloAck = null;
     this.ctrlMsgId = 1;
     this.ctrlReassembler = new ChunkReassembler();
@@ -632,6 +633,7 @@ export class BrowserClient {
       return;
     }
     if (evt.type === "pong") {
+      this.answerAt = performance.now();
       const nowUs = Math.round(performance.now() * 1000);
       const rtt = Math.max(1, Math.round((nowUs - (evt.timestamp_us || nowUs)) / 1000));
       if (rtt < 10_000) {

@@ -1,7 +1,7 @@
 // Moving files between the two computers.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { answerTimes, isUnsteady } from "../web/js/line.js";
+import { answerTimes, currentFps, isSilent, isUnsteady } from "../web/js/line.js";
 import { freeName, MAX_BYTES, Transfers, untilAnswered } from "../web/js/transfers.js";
 
 const base64 = (text) => Buffer.from(text).toString("base64");
@@ -140,4 +140,13 @@ test("waits while the person there is being asked, and not longer", async () => 
   const closed = async () => { asked++; throw new Error("awaiting-consent"); };
   await assert.rejects(untilAnswered(closed, () => false, 1));
   assert.equal(asked, 2);
+});
+
+test("a picture that stands still is not counted as running", () => {
+  assert.equal(currentFps(60, 10_000, 10_900), 60);
+  assert.equal(currentFps(60, 10_000, 13_000), 0);
+  assert.equal(isSilent(0, 0, 60_000), false, "older devices never answer");
+  assert.equal(isSilent(10_000, 0, 12_500), false, "asked every two seconds");
+  assert.equal(isSilent(10_000, 14_000, 15_000), false, "pictures still come");
+  assert.equal(isSilent(10_000, 10_000, 15_000), true);
 });
