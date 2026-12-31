@@ -220,6 +220,7 @@ export class WindowVideoDecoder {
     this.onNeedKeyframe = onNeedKeyframe;
     this.onHevcUnsupported = onHevcUnsupported;
     this.hevcFailCount = 0;
+    this.acceleration = "prefer-hardware";
     this.decoder = null;
     this.configuredCodec = 0;
     this.lastVps = null;
@@ -279,6 +280,8 @@ export class WindowVideoDecoder {
       },
       error: (err) => {
         console.warn(`[WebCodecs] window ${this.windowId} decode error:`, err);
+        // Without a video chip some browsers refuse instead of using the processor. HEVC has its own way back.
+        if (!this.lastOutputAt && this.configuredCodec !== 2) this.acceleration = "no-preference";
         if (this.configuredCodec === 2) {
           this.hevcFailCount += 1;
           if (this.hevcFailCount >= 2 && this.onHevcUnsupported) {
@@ -415,7 +418,7 @@ export class WindowVideoDecoder {
           description: cfgObj.description,
           codedWidth: width || undefined,
           codedHeight: height || undefined,
-          hardwareAcceleration: "prefer-hardware",
+          hardwareAcceleration: this.acceleration,
           optimizeForLatency: true,
         });
         this.configuredCodec = codec;

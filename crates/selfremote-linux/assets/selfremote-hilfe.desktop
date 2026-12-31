@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=SelfRemote Help
+Name[de]=SelfRemote Hilfe
+Comment=Let somebody you trust help you
+Comment[de]=Lass dir von jemandem helfen, dem du vertraust
+Exec=selfremote-hilfe
+Icon=selfremote-hilfe
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=selfremote-hilfe
+X-AppImage-Version=@VERSION@

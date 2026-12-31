@@ -1,0 +1,28 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1446,7 +1446,8 @@
+             }
+             window::Action::Resize(id, size) => {
+                 if let Some(window) = window_manager.get_mut(id) {
+-                    let _ = window.raw.request_inner_size(
++                    // Wayland answers at once and sends no event later.
++                    if let Some(new_size) = window.raw.request_inner_size(
+                         winit::dpi::LogicalSize {
+                             width: size.width,
+                             height: size.height,
+@@ -1454,7 +1455,14 @@
+                         .to_physical::<f32>(f64::from(
+                             window.state.scale_factor(),
+                         )),
+-                    );
++                    ) {
++                        window.state.update(
++                            program,
++                            &window.raw,
++                            &winit::event::WindowEvent::Resized(new_size),
++                        );
++                        window.raw.request_redraw();
++                    }
+                 }
+             }
+             window::Action::SetMinSize(id, size) => {
