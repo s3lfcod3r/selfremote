@@ -127,11 +127,18 @@ async function pictureArrives(name) {
     return seen.frames > 5 && seen.painted > 5 && seen;
   }, 25_000);
   if (!check(`${name}: the picture arrives`, now, now ? `${now.size.join(" x ")} pixels, format ${now.codecs}` : "none")) return false;
+  let colour = [];
   const seen = await maybe(async () => {
-    const [red, green, blue] = await browser.run(page.colourAt, part(stage.click_at));
+    const [red, green, blue] = colour = await browser.run(page.colourAt, part(stage.click_at));
     return red > 170 && green < 110 && blue > 170;
   }, 10_000);
-  return check(`${name}: it shows this screen`, seen, "colour of the test window");
+  // The rest is still worth testing: a picture is there.
+  if (!check(`${name}: it shows this screen`, seen, `colour of the test window, seen ${colour} at ${stage.click_at}`)) {
+    const label = name.replaceAll(" ", "-");
+    execFileSync("screencapture", ["-x", join(pictures, `colour-${label}-screen.png`)]);
+    await browser.picture(join(pictures, `colour-${label}-browser.png`)).catch(() => {});
+  }
+  return true;
 }
 
 /* ---------- what the other side does ---------- */
