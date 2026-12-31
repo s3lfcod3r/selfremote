@@ -1,4 +1,4 @@
-# Only builds and tests the help program for the Mac. Nothing is published.
+# Only builds and tests the help program and the admin program for the Mac. Nothing is published.
 name: Mac
 
 on:
@@ -20,7 +20,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,26 +40,32 @@ jobs:
       - name: No foreign servers
         run: node scripts/check-foreign-servers.mjs
 
+      - name: What the core lets through
+        run: cargo test --locked -p selfremote-core --lib -- consent_tests host_state_tells
+
       - name: Core
         run: scripts/build-macos.sh core
 
       - name: Unit tests
         run: swift test --package-path apps/macos
 
-      - name: Program
+      - name: Programs
         run: scripts/build-macos.sh swift
 
-      - name: Bundle, signature and zip
+      - name: Bundles, signatures and zips
         run: scripts/build-macos.sh package
 
-      - name: Starts without a server and stays open
+      - name: Both start without a server and stay open
         run: |
-          build/macos/SelfRemote-Hilfe.app/Contents/MacOS/SelfRemote-Hilfe &
-          program=$!
-          sleep 10
-          kill -0 "$program" || { echo "the program ended by itself"; exit 1; }
-          if lsof -a -p "$program" -i -n -P; then echo "it uses the network without a server"; exit 1; fi
-          kill "$program"
+          for name in SelfRemote-Hilfe SelfRemote-Admin; do
+            "build/macos/$name.app/Contents/MacOS/$name" &
+            program=$!
+            sleep 10
+            kill -0 "$program" || { echo "$name ended by itself"; exit 1; }
+            if lsof -a -p "$program" -i -n -P; then echo "$name uses the network without a server"; exit 1; fi
+            kill "$program"
+          done
+          if [ -e "$HOME/Library/Application Support/SelfRemote-Admin" ]; then echo "it left a folder without a server"; exit 1; fi
 
       - name: Tools for the tests
         run: scripts/build-macos.sh tools
@@ -85,9 +91,16 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SelfRemote-Admin-Mac
+          path: build/macos/SelfRemote-Admin-Mac.zip
+          if-no-files-found: error
+          retention-days: 3
+
       # As one file, otherwise the permission to start gets lost.
       - name: Pack for the session
-        run: tar -cf "$RUNNER_TEMP/mac-test.tar" -C build/macos SelfRemote-Hilfe.app test
+        run: tar -cf "$RUNNER_TEMP/mac-test.tar" -C build/macos SelfRemote-Hilfe.app SelfRemote-Admin.app test
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -123,11 +136,11 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # Everything on one computer: server, browser, program and a person's clicks.
+  # Everything on one computer: server, browser, both programs and a person's clicks.
   session:
     needs: [build, web]
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -164,6 +177,21 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 15
         run: node apps/macos/tools/session/run.mjs build/macos/SelfRemote-Hilfe.app build/macos/test build/macos/pictures
+
+      - name: Every page of the admin program
+        if: ${{ !cancelled() }}
+        run: |
+          for language in de en; do
+            build/macos/test/preview/SelfRemote-Admin.app/Contents/MacOS/SelfRemote-Admin \
+              "$PWD/build/macos/pictures" -AppleLanguages "($language)"
+          done
+
+      - name: The admin program controls the help program
+        if: ${{ !cancelled() }}
+        timeout-minutes: 20
+        run: |
+          node apps/macos/tools/session/admin.mjs build/macos/SelfRemote-Admin.app build/macos/SelfRemote-Hilfe.app \
+            build/macos/test build/macos/pictures
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
