@@ -5,6 +5,9 @@ import { inflateRawSync } from "node:zlib";
 const MAX_PART = 8 * 1024 * 1024;
 const VERSION_KIND = 16;
 const VERSION_MARK = Buffer.from([0xbd, 0x04, 0xef, 0xfe]);
+const TRAILER_LEN = 64;
+const TRAILER = "SELFREMOTE-VERSION-1\n";
+const SERVER_LEN = 512; // see server-block.js
 const VERSION = /^\d+(\.\d+){1,3}$/;
 
 /** Windows: the version resource. A zero in the fourth place is left out, 1.3.2.0 is 1.3.2. */
@@ -84,11 +87,18 @@ function androidVersion(read, size) {
   return null;
 }
 
+/** Linux and Mac: a line of text right in front of the place for the server. */
+function writtenVersion(read, size) {
+  if (size < TRAILER_LEN + SERVER_LEN) return null;
+  const text = read(TRAILER_LEN, size - SERVER_LEN - TRAILER_LEN).toString("latin1");
+  return text.startsWith(TRAILER) ? text.slice(TRAILER.length).trim() : null;
+}
+
 /** `read(length, position)` returns bytes of the file. */
 export function programVersion(read, size) {
   try {
     const start = read(4, 0).toString("latin1");
-    const version = start.startsWith("MZ") ? windowsVersion(read) : start === "PK\x03\x04" ? androidVersion(read, size) : null;
+    const version = start.startsWith("MZ") ? windowsVersion(read) : writtenVersion(read, size) ?? (start === "PK\x03\x04" ? androidVersion(read, size) : null);
     return VERSION.test(version ?? "") ? version : null;
   } catch {
     return null; // not a program, or a broken one

@@ -391,7 +391,7 @@ test("an app gets the server too and stays signed", async () => {
   const { token } = (await post("link")).json();
   try {
     const phone = await (await fetch(`${open}/h/${token}`, { headers: { "accept-language": "da", "user-agent": "Android" } })).text();
-    assert.ok(phone.includes("Hent hjælpeappen") && phone.indexOf("/android") < phone.indexOf("/windows"));
+    assert.ok(phone.includes("Hent hjælpeappen") && phone.indexOf("/android") < phone.indexOf("/windows") && phone.includes(">Windows</a>"));
     const answer = await fetch(`${open}/h/${token}/android`);
     const file = Buffer.from(await answer.arrayBuffer());
     const { at, length } = findRoom((n, p) => file.subarray(p, p + n), file.length);
@@ -401,6 +401,32 @@ test("an app gets the server too and stays signed", async () => {
   } finally {
     rmSync(path);
     await post("address", { address: "" });
+  }
+});
+
+test("Linux and Mac get their own program, other devices are told that there is none", async () => {
+  const ask = async (agent) => (await fetch(`${open}/?lang=en`, { headers: { "user-agent": agent } })).text();
+  const version = Buffer.from("SELFREMOTE-VERSION-1\n1.4.0\n".padEnd(64), "latin1");
+  const [linux, mac] = ["SelfRemote-Hilfe-Linux.AppImage", "SelfRemote-Hilfe-Mac.zip"].map((name) => join(folder, "programs", name));
+  const start = Buffer.concat([Buffer.from("\x7fELF", "latin1"), randomBytes(9000), version]);
+  writeFileSync(linux, Buffer.concat([start, serverBlock()]));
+  await post("page", { on: true, title: "", text: "" });
+  try {
+    const page = await ask("Mozilla/5.0 (X11; Linux x86_64)");
+    assert.match(page, /<a class="btn pri" href="\/download\/linux">/);
+    assert.match(page, />SelfRemote-Hilfe-Linux-1\.4\.0\.AppImage</);
+    assert.match(page, /The file does not open\?/);
+    const file = Buffer.from(await (await fetch(`${open}/download/linux`)).arrayBuffer());
+    assert.deepEqual(file, Buffer.concat([start, serverBlock(open, (await state()).root)]));
+    assert.match(await ask("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"), /no program for this device/, "no Mac file yet");
+    writeFileSync(mac, Buffer.concat([Buffer.from("PK\x03\x04", "latin1"), randomBytes(900), version, randomBytes(512)]));
+    assert.match(await ask("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"), />SelfRemote-Hilfe-Mac-1\.4\.0\.zip</);
+    assert.match(await ask("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)"), /no program for this device/);
+    assert.match(await ask("Mozilla/5.0 (Windows NT 10.0; Win64; x64)"), /btn pri" href="\/download\/windows"/);
+  } finally {
+    rmSync(linux);
+    rmSync(mac, { force: true });
+    await post("page", { on: false, title: "", text: "" });
   }
 });
 

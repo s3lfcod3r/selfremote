@@ -12,8 +12,10 @@ import { LANGUAGES, pickLanguage, TEXTS } from "./page-texts.js";
 import { BLOCK_LEN, programAddress, programInfo, serverBlock } from "./server-block.js";
 
 const PROGRAMS = {
-  windows: { file: "SelfRemote-Hilfe.exe", type: "application/octet-stream" },
-  android: { file: "SelfRemote-Hilfe.apk", type: "application/vnd.android.package-archive" },
+  windows: { file: "SelfRemote-Hilfe.exe", type: "application/octet-stream", name: "Windows" },
+  mac: { file: "SelfRemote-Hilfe-Mac.zip", type: "application/zip", name: "Mac" },
+  linux: { file: "SelfRemote-Hilfe-Linux.AppImage", type: "application/octet-stream", name: "Linux" },
+  android: { file: "SelfRemote-Hilfe.apk", type: "application/vnd.android.package-archive", name: "Android" },
   // Only offered in the web interface.
   admin: { file: "SelfRemote-Admin.exe", type: "application/octet-stream", isPrivate: true },
 };
@@ -53,22 +55,30 @@ async function* contents(path, { size, at, block }) {
 /** SelfRemote-Hilfe-1.3.2.exe, so that everybody sees which version was downloaded. */
 const fileName = (name, version) => PROGRAMS[name].file.replace(/(?=\.\w+$)/, version ? `-${version}` : "");
 
+/** What the visitor sits at, null when there can be no program for it. An iPad says that it is a Mac. */
+export function systemOf(agent = "") {
+  if (/Android/i.test(agent)) return "android";
+  if (/iPhone|iPad|iPod|CrOS/.test(agent)) return null;
+  if (/Macintosh/.test(agent)) return "mac";
+  return /Linux|X11/.test(agent) ? "linux" : "windows";
+}
+
 const escape = (text) =>
   String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** `base` is "" for the open page or the path of a link, `state` see links.js. */
-function render({ page, programs, language, isPhone, base = "", state = "open" }) {
+function render({ page, programs, language, system, base = "", state = "open" }) {
   const t = TEXTS[language];
   const isOver = state !== "open";
   const own = isOver ? { title: t[state][0], text: t[state][1] } : language === "de" ? page : {};
   const files = `${base}/page`;
   const target = (name) => `${base}/${base ? "" : "download/"}${name}`;
-  const offered = (isPhone ? ["android", "windows"] : ["windows", "android"]).filter((name) => programs[name] && !programs[name].needsAddress);
-  const [first, second] = offered;
-  const other = { windows: t.otherWindows, android: t.otherAndroid };
+  const offered = Object.keys(PROGRAMS).filter((name) => !PROGRAMS[name].isPrivate && programs[name] && !programs[name].needsAddress);
+  const first = offered.find((name) => name === system);
+  const others = offered.filter((name) => name !== first);
   const download = first
     ? `<a class="btn pri" href="${target(first)}">${t[first]}</a><p class="small">${t[`${first}Note`]}${base ? ` ${t.once}` : ""}</p><p class="small file">${fileName(first, programs[first].version)}</p>`
-    : `<p class="none">${t.none}</p>`;
+    : `<p class="none">${offered.length ? t.notHere : t.none}</p>`;
   const steps = first === "android" ? [t.androidStep, ...t.steps.slice(1)] : t.steps;
   const [question, answer] = t[`${first}Warning`] ?? [];
   const link = ([code, name]) =>
@@ -80,7 +90,7 @@ function render({ page, programs, language, isPhone, base = "", state = "open" }
 <body><header><img src="${files}/logo.png" alt="" width="28" height="28"><span class="wm">Self<b>Remote</b></span>
 <details class="lang"><summary aria-label="${t.language}: ${LANGUAGES[language]}">${LANGUAGES[language]}</summary><nav aria-label="${t.language}">${Object.entries(LANGUAGES).map(link).join("")}</nav></details></header>
 <main><div><h1>${escape(own.title || t.title)}</h1><p class="lead">${escape(own.text || t.text)}</p>${isOver ? "" : `${download}
-${second ? `<p class="small">${other[second]} <a href="${target(second)}">${t[second]}</a></p>` : ""}
+${others.length ? `<p class="small others"><span>${t.other}</span><br>${others.map((name) => `<a href="${target(name)}">${PROGRAMS[name].name}</a>`).join("")}</p>` : ""}
 ${question ? `<details><summary>${question}</summary>${answer}</details>` : ""}`}</div>
 ${isOver ? "" : `<ol>${steps.map(([head, text]) => `<li><div><b>${head}</b><p>${text}</p></div></li>`).join("")}</ol>`}</main>
 <footer>${t.care}${page.imprint && !base ? ` <a href="${escape(page.imprint)}" rel="noopener">${t.imprint}</a>` : ""}</footer></body></html>`;
@@ -136,7 +146,7 @@ export function createDownloadPage({ store, root, links, folder, web }) {
   function sendPage(message, reply, query, more) {
     const body = Buffer.from(render({
       page: page(), programs: programs(message.headers.host), language: pickLanguage(new URLSearchParams(query).get("lang"), message.headers["accept-language"]),
-      isPhone: /Android/i.test(message.headers["user-agent"] ?? ""), ...more,
+      system: systemOf(message.headers["user-agent"]), ...more,
     }));
     reply.writeHead(200, {
       ...HEADERS, "content-type": "text/html; charset=utf-8", "content-length": body.length, "cache-control": "no-store",
