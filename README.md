@@ -26,11 +26,11 @@
 
 ## 🇬🇧 English
 
-The person who needs help opens `SelfRemote-Hilfe.exe` or the help app for Android and reads out a **nine-digit number**. You type it into the admin program on your computer or phone, they click **Allow**, and you see their screen. It is **not** a service for everybody: the help program accepts only devices that hold a certificate from the owner's key, so strangers cannot use it for their own remote access.
+The person who needs help opens the help program for Windows, Mac, Linux or Android and reads out a **nine-digit number**. You type it into the admin program on your computer or phone, they click **Allow**, and you see their screen. It is **not** a service for everybody: the help program accepts only devices that hold a certificate from the owner's key, so strangers cannot use it for their own remote access.
 
 Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) — same design system. The service behind it runs **as a container on your own server** (GHCR → Unraid) or as a small Cloudflare Worker.
 
-> **TL;DR** — one file, no installation · nine-digit number · only certified admin devices · direct and encrypted, Cloudflare as a detour · Windows and Android · light/dark · German/English.
+> **TL;DR** — one file, no installation · nine-digit number · only certified admin devices · direct and encrypted, a server as a detour · help for Windows, Mac, Linux and Android · light/dark · German/English.
 
 ### 📑 Table of contents
 
@@ -47,6 +47,15 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - **Talk to each other**: everybody switches on only their own microphone, both are off at first
 - Leaves **no settings** on the computer, and a **log only if you save it** yourself, without private contents
 - **Cannot control anybody** — that part is not built in
+
+**🍎 Help program for the Mac** (macOS 14 or newer) — new, tested only by machine so far
+- See and control, shared clipboard for text and the sound of the Mac. Talking to each other is not built in yet
+- **Files and command line are always closed**
+- macOS asks once for the right to record the screen and to control. After the first start the program has to be allowed under **System Settings → Privacy & Security**
+
+**🐧 Help program for Linux** (AppImage, 64 bit) — new, tested only by machine so far
+- Same number and same questions as under Windows, with files, command line, sound and talking to each other
+- X11 and Wayland (tested with GNOME). After the download the file has to be marked as executable
 
 **📺 Help app for Android** (phone, tablet, TV box)
 - Same number, same **Allow** — works with fingers and with a remote control
@@ -75,7 +84,7 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 
 ```text
   Help program                                   Admin program
-  (Windows / Android)                       (Windows / Android)
+  (Windows / Mac / Linux / Android)         (Windows / Android)
         │                                             │
         │   picture, sound, input, files (encrypted)  │
         ├─────────────────── direct ──────────────────┤
@@ -93,6 +102,8 @@ Cloudflare is needed to find each other by number. The session itself goes from 
 |---|---|
 | `apps/windows/Hilfe` | help program |
 | `apps/windows/Admin` | admin program for Windows |
+| `apps/macos` | help program for the Mac |
+| `crates/selfremote-linux` | help program for Linux |
 | `apps/windows/native` | screen capture and video in C++ |
 | `crates/selfremote-core` | connection, encryption, permissions |
 | `crates/selfremote-cli` | command line tool, creates keys and certificates |
@@ -196,15 +207,17 @@ Found a vulnerability? Please write to info@selfcoder.de instead of opening a pu
 |---|---|
 | Core | Rust · iroh · quinn · rustls · str0m |
 | Windows | .NET 10 · WPF · Media Foundation · Direct3D 11 |
+| Mac | Swift · SwiftUI · ScreenCaptureKit · VideoToolbox |
+| Linux | Rust · iced · PipeWire · X11 |
 | Android | Kotlin · Jetpack Compose · JNI |
 | Service | Node.js 24 · SQLite in a container, or Cloudflare Workers · D1 · Durable Objects |
-| Builds | Docker · MinGW · Inno Setup, all on our own machine |
+| Builds | Docker · MinGW · Inno Setup on our own machine, only the Mac program on GitHub |
 
 <a id="en-development"></a>
 
 ### 🛠️ Development
 
-Everything is built locally, GitHub holds the source code and the finished image. The server:
+Everything is built locally except the program for the Mac, which needs a Mac and is built on GitHub (`.github/workflows/build-macos.yml`). The server:
 
 ```bash
 docker build -f container/Dockerfile -t selfremote-server .
@@ -237,6 +250,7 @@ One version number for everything: `node scripts/set-version.mjs 1.2.3`
 - [x] Own service at Cloudflare, no foreign servers
 - [x] Own server as a container, remote control in the browser
 - [x] Help app for Android phones, tablets and TV boxes
+- [x] Help programs for Mac and Linux
 
 <p align="right"><a href="#-english">⬆ back to top</a></p>
 
@@ -246,11 +260,11 @@ One version number for everything: `node scripts/set-version.mjs 1.2.3`
 
 ## 🇩🇪 Deutsch
 
-Wer Hilfe braucht, öffnet `SelfRemote-Hilfe.exe` oder die Hilfe-App für Android und liest eine **neunstellige Nummer** vor. Du tippst sie im Admin-Programm am Computer oder Handy ein, die andere Person klickt auf **Erlauben**, und du siehst ihren Bildschirm. Es ist **kein** Dienst für jedermann: Das Hilfe-Programm nimmt nur Geräte an, die ein Zertifikat vom Schlüssel des Besitzers haben. Fremde können es also nicht für eigene Fernwartung benutzen.
+Wer Hilfe braucht, öffnet das Hilfe-Programm für Windows, Mac, Linux oder Android und liest eine **neunstellige Nummer** vor. Du tippst sie im Admin-Programm am Computer oder Handy ein, die andere Person klickt auf **Erlauben**, und du siehst ihren Bildschirm. Es ist **kein** Dienst für jedermann: Das Hilfe-Programm nimmt nur Geräte an, die ein Zertifikat vom Schlüssel des Besitzers haben. Fremde können es also nicht für eigene Fernwartung benutzen.
 
 Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) — gleiches Design-System. Der Dienst dahinter läuft **als Container auf deinem eigenen Server** (GHCR → Unraid) oder als kleiner Cloudflare Worker.
 
-> **Kurz** — eine Datei, keine Installation · neunstellige Nummer · nur zertifizierte Admin-Geräte · direkt und verschlüsselt, Cloudflare als Umweg · Windows und Android · hell/dunkel · Deutsch/Englisch.
+> **Kurz** — eine Datei, keine Installation · neunstellige Nummer · nur zertifizierte Admin-Geräte · direkt und verschlüsselt, ein Server als Umweg · Hilfe für Windows, Mac, Linux und Android · hell/dunkel · Deutsch/Englisch.
 
 ### 📑 Inhaltsverzeichnis
 
@@ -267,6 +281,15 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - **Miteinander sprechen**: Jeder schaltet nur sein eigenes Mikrofon ein, beide sind anfangs aus
 - Hinterlässt **keine Einstellungen** auf dem Computer und ein **Protokoll nur, wenn du es selbst speicherst**, ohne private Inhalte
 - **Kann niemanden steuern** — dieser Teil ist nicht eingebaut
+
+**🍎 Hilfe-Programm für den Mac** (ab macOS 14) — neu, bisher nur automatisch getestet
+- Sehen und steuern, gemeinsame Zwischenablage für Text und der Ton des Macs. Miteinander sprechen geht dort noch nicht
+- **Dateien und Befehlszeile sind immer zu**
+- macOS fragt einmal nach dem Recht, den Bildschirm aufzunehmen und zu steuern. Nach dem ersten Start muss das Programm unter **Systemeinstellungen → Datenschutz & Sicherheit** erlaubt werden
+
+**🐧 Hilfe-Programm für Linux** (AppImage, 64 Bit) — neu, bisher nur automatisch getestet
+- Gleiche Nummer und gleiche Fragen wie unter Windows, mit Dateien, Befehlszeile, Ton und Sprechen
+- X11 und Wayland (getestet mit GNOME). Nach dem Herunterladen muss die Datei als ausführbar markiert werden
 
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)
 - Gleiche Nummer, gleiches **Erlauben** — mit dem Finger und mit der Fernbedienung bedienbar
@@ -295,7 +318,7 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 
 ```text
   Hilfe-Programm                                 Admin-Programm
-  (Windows / Android)                       (Windows / Android)
+  (Windows / Mac / Linux / Android)         (Windows / Android)
         │                                             │
         │  Bild, Ton, Eingaben, Dateien (verschlüsselt)
         ├─────────────────── direkt ──────────────────┤
@@ -313,6 +336,8 @@ Cloudflare wird gebraucht, damit sich beide über die Nummer finden. Die Sitzung
 |---|---|
 | `apps/windows/Hilfe` | Hilfe-Programm |
 | `apps/windows/Admin` | Admin-Programm für Windows |
+| `apps/macos` | Hilfe-Programm für den Mac |
+| `crates/selfremote-linux` | Hilfe-Programm für Linux |
 | `apps/windows/native` | Bildschirmaufnahme und Video in C++ |
 | `crates/selfremote-core` | Verbindung, Verschlüsselung, Rechte |
 | `crates/selfremote-cli` | Werkzeug für die Befehlszeile, erstellt Schlüssel und Zertifikate |
@@ -416,15 +441,17 @@ Lücke gefunden? Bitte schreib an info@selfcoder.de, statt ein öffentliches Iss
 |---|---|
 | Kern | Rust · iroh · quinn · rustls · str0m |
 | Windows | .NET 10 · WPF · Media Foundation · Direct3D 11 |
+| Mac | Swift · SwiftUI · ScreenCaptureKit · VideoToolbox |
+| Linux | Rust · iced · PipeWire · X11 |
 | Android | Kotlin · Jetpack Compose · JNI |
 | Dienst | Node.js 24 · SQLite im Container, oder Cloudflare Workers · D1 · Durable Objects |
-| Bauen | Docker · MinGW · Inno Setup, alles auf dem eigenen Rechner |
+| Bauen | Docker · MinGW · Inno Setup auf dem eigenen Rechner, nur das Mac-Programm auf GitHub |
 
 <a id="de-entwicklung"></a>
 
 ### 🛠️ Entwicklung
 
-Gebaut wird alles lokal, auf GitHub liegen der Quellcode und das fertige Image. Der Server:
+Gebaut wird alles lokal, nur das Programm für den Mac braucht einen Mac und entsteht auf GitHub (`.github/workflows/build-macos.yml`). Der Server:
 
 ```bash
 docker build -f container/Dockerfile -t selfremote-server .
@@ -457,6 +484,7 @@ Eine Versionsnummer für alles: `node scripts/set-version.mjs 1.2.3`
 - [x] Eigener Dienst bei Cloudflare, keine fremden Server
 - [x] Eigener Server als Container, Fernhilfe im Browser
 - [x] Hilfe-App für Android-Handys, Tablets und TV-Boxen
+- [x] Hilfe-Programme für Mac und Linux
 
 <p align="right"><a href="#-deutsch">⬆ nach oben</a></p>
 
