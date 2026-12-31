@@ -8,6 +8,23 @@ export const MAX_BYTES = 1024 ** 3; // held in memory where the browser cannot w
 
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
+const ASK_AGAIN_MS = 1000;
+/** The person there is being asked right now, or about something else first. */
+export const isAsking = (error) => error === "awaiting-consent" || error === "consent-busy";
+
+/** Repeats `work` while the person there is still thinking. `keepsWaiting` tells when to stop. */
+export async function untilAnswered(work, keepsWaiting, pauseMs = ASK_AGAIN_MS) {
+  for (;;) {
+    try {
+      return await work();
+    } catch (error) {
+      if (!isAsking(error.message) || !keepsWaiting()) throw error;
+      await new Promise((done) => setTimeout(done, pauseMs));
+      if (!keepsWaiting()) throw error;
+    }
+  }
+}
+
 /** "a.txt" becomes "a (2).txt" when the folder already has one: nothing is ever overwritten. */
 export function freeName(name, taken) {
   const used = new Set([...taken].map((other) => other.toLowerCase()));
@@ -76,7 +93,7 @@ export class Transfers {
   }
   async list(path) {
     const answer = await this.ask({ op: "list_dir", path, show_hidden: false });
-    if (!answer.ok) throw new Error("not shared");
+    if (!answer.ok) throw new Error(answer.error || "not shared");
     const { entries = [], path: full, parent_path: parent } = answer.result_json ?? {};
     return {
       path: full || path, parent: parent || null,

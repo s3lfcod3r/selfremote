@@ -20,7 +20,10 @@ internal sealed record HelpScreen(
     bool TerminalOpen = false,
     TimeSpan Elapsed = default,
     bool Interrupted = false,
-    VoiceState Voice = VoiceState.Quiet);
+    VoiceState Voice = VoiceState.Quiet,
+    bool FilesAllowed = false,
+    bool TerminalAllowed = false,
+    HelpTool Question = HelpTool.None);
 
 public partial class HelpWindow : Window
 {
@@ -38,6 +41,7 @@ public partial class HelpWindow : Window
     internal event Action<bool, bool>? Answered;
     internal event Action<bool>? ControlChanged;
     internal event Action<bool>? MicrophoneChanged;
+    internal event Action<HelpTool, bool>? ToolAnswered;
     private bool _showing;
     internal event Action? EndRequested;
     internal event Action? RestartRequested;
@@ -59,6 +63,8 @@ public partial class HelpWindow : Window
     {
         if (screen == _shown) return;
         var before = _shown?.View;
+        bool isNewQuestion = screen.Question != HelpTool.None && screen.Question != _shown?.Question;
+        if (isNewQuestion) Fold(false);
         _shown = screen;
 
         bool live = screen.View == HelpView.Running;
@@ -71,11 +77,12 @@ public partial class HelpWindow : Window
         Show(MessagePanel, screen.View is HelpView.Ended or HelpView.Declined or HelpView.Offline or HelpView.Refused);
         Frame.SetResourceReference(BorderBrushProperty, live ? "AccentBrush" : "ControlBorder");
 
-        if (live) RenderLive(screen);
+        if (live) KeepCorner(() => RenderLive(screen));
         else if (ReadyPanel.Visibility == Visibility.Visible) RenderNumber(screen);
         else if (MessagePanel.Visibility == Visibility.Visible) RenderMessage(screen.View);
 
         if (before != screen.View) EnterView(screen.View, before);
+        if (isNewQuestion) CallAttention();
     }
 
     private static void Show(UIElement element, bool visible)
@@ -117,8 +124,8 @@ public partial class HelpWindow : Window
         SmallPanel.ToolTip = LiveTitle.Text;
         Show(InterruptedText, screen.Interrupted);
         ElapsedText.Opacity = SmallElapsed.Opacity = screen.Interrupted ? 0.45 : 1;
-        Show(SmallFiles, screen.FilesOpen);
-        Show(SmallTerminal, screen.TerminalOpen);
+        Show(SmallFiles, screen.FilesAllowed);
+        Show(SmallTerminal, screen.TerminalAllowed);
         _showing = true;
         ControlSwitch.IsChecked = screen.Control;
         MicSwitch.IsChecked = screen.Voice == VoiceState.On;
@@ -132,8 +139,20 @@ public partial class HelpWindow : Window
         };
         Show(VoiceText, VoiceText.Text.Length > 0);
         Show(SmallMic, screen.Voice == VoiceState.On);
-        Show(FilesRow, screen.FilesOpen);
-        Show(TerminalRow, screen.TerminalOpen);
+        Show(FilesRow, screen.FilesAllowed);
+        Show(TerminalRow, screen.TerminalAllowed);
+        FilesText.Text = screen.FilesOpen ? Texts.FilesOpen : Texts.FilesAllowed;
+        TerminalText.Text = screen.TerminalOpen ? Texts.TerminalOpen : Texts.TerminalAllowed;
+        RenderQuestion(screen.Question);
+    }
+
+    private void RenderQuestion(HelpTool question)
+    {
+        Show(QuestionPanel, question != HelpTool.None);
+        Show(SwitchPanel, question == HelpTool.None);
+        bool isFiles = question == HelpTool.Files;
+        QuestionTitle.Text = isFiles ? Texts.AskFiles : Texts.AskTerminal;
+        QuestionText.Text = isFiles ? Texts.AskFilesText : Texts.AskTerminalText;
     }
 
     /// Moves the window where the person expects it: in front for a question, into the corner during a session.
@@ -192,14 +211,24 @@ public partial class HelpWindow : Window
     internal void Fold(bool small)
     {
         if (_shown?.View != HelpView.Running || small == _isSmall) return;
+        KeepCorner(() =>
+        {
+            SetSmall(small);
+            Show(LivePanel, !small);
+            Show(SmallPanel, small);
+        });
+    }
+
+    private void KeepCorner(Action change)
+    {
         var area = SystemParameters.WorkArea;
+        double height = ActualHeight, width = ActualWidth;
         double right = Left + ActualWidth, bottom = Top + ActualHeight;
         bool keepRight = Left + ActualWidth / 2 > area.Left + area.Width / 2;
         bool keepBottom = Top + ActualHeight / 2 > area.Top + area.Height / 2;
-        SetSmall(small);
-        Show(LivePanel, !small);
-        Show(SmallPanel, small);
+        change();
         UpdateLayout();
+        if (ActualHeight == height && ActualWidth == width) return;
         if (keepRight) Left = right - ActualWidth;
         if (keepBottom) Top = bottom - ActualHeight;
         KeepOnScreen();
@@ -219,6 +248,16 @@ public partial class HelpWindow : Window
     private void OnMinimize(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
     private void OnClose(object sender, RoutedEventArgs e) => Close();
     private void OnAllow(object sender, RoutedEventArgs e) => Answered?.Invoke(true, ControlChoice.IsChecked == true);
+    private void OnToolAllow(object sender, RoutedEventArgs e) => AnswerTool(true);
+    private void OnToolDecline(object sender, RoutedEventArgs e) => AnswerTool(false);
+    private void OnFilesOff(object sender, RoutedEventArgs e) => ToolAnswered?.Invoke(HelpTool.Files, false);
+    private void OnTerminalOff(object sender, RoutedEventArgs e) => ToolAnswered?.Invoke(HelpTool.Terminal, false);
+
+    private void AnswerTool(bool allowed)
+    {
+        if (_shown is { Question: not HelpTool.None and var tool }) ToolAnswered?.Invoke(tool, allowed);
+    }
+
     private void OnDecline(object sender, RoutedEventArgs e) => Answered?.Invoke(false, false);
     private void OnEnd(object sender, RoutedEventArgs e) => EndRequested?.Invoke();
     private void OnCoffee(object sender, RoutedEventArgs e)

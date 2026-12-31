@@ -35,6 +35,9 @@ namespace SelfRemote.Shared
         [DllImport(HelpDll, CallingConvention = CallingConvention.Cdecl)]
         private static extern int selfremote_help_set_control(IntPtr rt, [MarshalAs(UnmanagedType.I1)] bool allowed);
 
+        [DllImport(HelpDll, CallingConvention = CallingConvention.Cdecl)]
+        private static extern int selfremote_help_set_tool(IntPtr rt, byte tool, [MarshalAs(UnmanagedType.I1)] bool allowed);
+
         internal ulong HelpStatus() => _runtime == IntPtr.Zero ? 3UL : selfremote_help_status(_runtime);
 
         internal bool HelpAnswer(uint requestId, byte answer)
@@ -42,6 +45,9 @@ namespace SelfRemote.Shared
 
         internal bool HelpSetControl(bool allowed)
             => _runtime != IntPtr.Zero && selfremote_help_set_control(_runtime, allowed) == 0;
+
+        internal bool HelpSetTool(byte tool, bool allowed)
+            => _runtime != IntPtr.Zero && selfremote_help_set_tool(_runtime, tool, allowed) == 0;
     }
 }
 

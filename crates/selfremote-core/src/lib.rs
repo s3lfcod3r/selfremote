@@ -1,3 +1,4 @@
+mod app_files;
 pub mod consent;
 pub mod discovery;
 pub mod admin;

@@ -1,12 +1,13 @@
 //! Permission of the person in front of the computer. A help program answers
 //! nobody before that person has allowed the session, and it lets them take
-//! mouse, keyboard, files and terminal back at any time.
+//! mouse, keyboard, files and terminal back at any time. Files and terminal are
+//! never part of that first answer: each has its own question on first use.
 //!
 //! One gate serves exactly one session. Afterwards it stays shut, so the
 //! number that led here is worthless. When the line breaks, the session waits
 //! a short time for the very same device. A goodbye from either side is final.
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
@@ -30,6 +31,13 @@ pub const CONSENT_WAIT: Duration = Duration::from_secs(90);
 /// A broken line may come back for this long without another question.
 pub const RESUME_WAIT: Duration = Duration::from_secs(120);
 
+/// A question about files or terminal goes away unanswered after this time.
+/// Long enough to pick a folder on a phone.
+pub const TOOL_WAIT: Duration = Duration::from_secs(120);
+
+/// After a no the other side cannot ask again for this long.
+pub const TOOL_PAUSE: Duration = Duration::from_secs(15);
+
 /// Files count as open for this long after the last access.
 const FILES_SHOWN_FOR: Duration = Duration::from_secs(30);
 const FULL_DESKTOP: &str = "__openuu_full_desktop__";
@@ -38,6 +46,19 @@ const FULL_DESKTOP: &str = "__openuu_full_desktop__";
 pub enum Permission {
     View,
     Control,
+}
+
+/// What control alone does not include.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Files = 1,
+    Terminal = 2,
+}
+
+#[derive(Default)]
+struct ToolState {
+    allowed: bool,
+    refused_at: Option<Instant>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +76,10 @@ pub struct Status {
     pub control: bool,
     pub files_open: bool,
     pub terminal_open: bool,
+    pub files_allowed: bool,
+    pub terminal_allowed: bool,
+    /// The person is being asked about this right now.
+    pub question: Option<Tool>,
     /// The line is broken and the session waits for the same device.
     pub interrupted: bool,
 }
@@ -70,6 +95,38 @@ struct State {
     last_file_use: Option<Instant>,
     transfers: Vec<String>,
     terminals: Vec<Weak<PtyManager>>,
+    files: ToolState,
+    terminal: ToolState,
+    question: Option<(Tool, Instant)>,
+}
+
+impl State {
+    fn tool(&mut self, tool: Tool) -> &mut ToolState {
+        match tool {
+            Tool::Files => &mut self.files,
+            Tool::Terminal => &mut self.terminal,
+        }
+    }
+
+    fn refuse(&mut self, tool: Tool) {
+        *self.tool(tool) = ToolState { allowed: false, refused_at: Some(Instant::now()) };
+        if self.question.is_some_and(|(asked, _)| asked == tool) {
+            self.question = None;
+        }
+        match tool {
+            Tool::Files => {
+                for id in self.transfers.drain(..) {
+                    crate::transport::cancel_file_transfer(&id);
+                }
+                self.last_file_use = None;
+            }
+            Tool::Terminal => {
+                for terminals in self.terminals.iter().filter_map(Weak::upgrade) {
+                    terminals.close_all();
+                }
+            }
+        }
+    }
 }
 
 pub struct ConsentGate {
@@ -78,6 +135,7 @@ pub struct ConsentGate {
     next_id: AtomicU32,
     wait_ms: AtomicU64,
     resume_ms: AtomicU64,
+    app_files: AtomicBool,
 }
 
 impl std::fmt::Debug for ConsentGate {
@@ -156,11 +214,15 @@ impl ConsentGate {
                 last_file_use: None,
                 transfers: Vec::new(),
                 terminals: Vec::new(),
+                files: ToolState::default(),
+                terminal: ToolState::default(),
+                question: None,
             }),
             control: watch::channel(false).0,
             next_id: AtomicU32::new(0),
             wait_ms: AtomicU64::new(CONSENT_WAIT.as_millis() as u64),
             resume_ms: AtomicU64::new(RESUME_WAIT.as_millis() as u64),
+            app_files: AtomicBool::new(false),
         })
     }
 
@@ -181,6 +243,11 @@ impl ConsentGate {
         if state.lost_since.is_some_and(|since| since.elapsed() >= wait) {
             self.close(&mut state);
         }
+        if let Some((tool, since)) = state.question {
+            if since.elapsed() >= TOOL_WAIT {
+                state.refuse(tool);
+            }
+        }
         state
     }
 
@@ -188,7 +255,7 @@ impl ConsentGate {
         state.phase = Phase::Over;
         state.lost_since = None;
         self.control.send_replace(false);
-        Self::stop_tools(state);
+        Self::take_tools(state);
     }
 
     fn current_id(&self) -> u32 {
@@ -266,7 +333,7 @@ impl ConsentGate {
         true
     }
 
-    /// Gives or takes back mouse, keyboard, files and terminal.
+    /// Gives mouse and keyboard, or takes them back together with files and terminal.
     pub fn set_control(&self, allowed: bool) -> bool {
         let mut state = self.lock();
         if state.phase != Phase::Running {
@@ -274,9 +341,69 @@ impl ConsentGate {
         }
         self.control.send_replace(allowed);
         if !allowed {
-            Self::stop_tools(&mut state);
+            Self::take_tools(&mut state);
         }
         true
+    }
+
+    /// The other side wants to use `tool`. Without a permission this puts the
+    /// question on the screen and says why it does not work yet.
+    pub(crate) fn use_tool(&self, tool: Tool) -> Result<(), &'static str> {
+        let mut state = self.lock();
+        if state.phase != Phase::Running || !self.has_control() {
+            return Err(CONSENT_DENIED);
+        }
+        if state.tool(tool).allowed {
+            if tool == Tool::Files {
+                state.last_file_use = Some(Instant::now());
+            }
+            return Ok(());
+        }
+        if state.tool(tool).refused_at.is_some_and(|at| at.elapsed() < TOOL_PAUSE) {
+            return Err(CONSENT_DENIED);
+        }
+        match state.question {
+            Some((asked, _)) if asked == tool => Err(AWAITING_CONSENT),
+            Some(_) => Err(CONSENT_BUSY),
+            None => {
+                state.question = Some((tool, Instant::now()));
+                Err(AWAITING_CONSENT)
+            }
+        }
+    }
+
+    /// Answer of the person, or later their wish to end the permission. A yes
+    /// only counts while the question is open: then no click from afar arrives.
+    pub fn set_tool(&self, tool: Tool, allowed: bool) -> bool {
+        let mut state = self.lock();
+        if state.phase != Phase::Running {
+            return false;
+        }
+        if !allowed {
+            state.refuse(tool);
+            // Closes a terminal that opened in this very moment.
+            self.control.send_replace(self.has_control());
+            return true;
+        }
+        if state.question.is_none_or(|(asked, _)| asked != tool) {
+            return false;
+        }
+        state.question = None;
+        *state.tool(tool) = ToolState { allowed: true, refused_at: None };
+        true
+    }
+
+    pub(crate) fn allows(&self, tool: Tool) -> bool {
+        self.lock().tool(tool).allowed && self.has_control()
+    }
+
+    /// The app shows a folder the person picked, the core must not read anything itself.
+    pub fn leave_files_to_app(&self) {
+        self.app_files.store(true, Ordering::Relaxed);
+    }
+
+    pub(crate) fn app_has_files(&self) -> bool {
+        self.app_files.load(Ordering::Relaxed)
     }
 
     fn finish(&self) {
@@ -291,6 +418,13 @@ impl ConsentGate {
             terminals.close_all();
         }
         state.last_file_use = None;
+        state.question = None;
+    }
+
+    fn take_tools(state: &mut State) {
+        Self::stop_tools(state);
+        state.files = ToolState::default();
+        state.terminal = ToolState::default();
     }
 
     pub fn has_control(&self) -> bool {
@@ -314,22 +448,22 @@ impl ConsentGate {
                 .iter()
                 .filter_map(Weak::upgrade)
                 .any(|t| t.open_count() > 0),
+            files_allowed: state.files.allowed,
+            terminal_allowed: state.terminal.allowed,
+            question: state.question.map(|(tool, _)| tool),
             interrupted: state.lost_since.is_some(),
         }
-    }
-
-    pub(crate) fn note_file_use(&self) {
-        self.lock().last_file_use = Some(Instant::now());
     }
 
     pub(crate) fn watch_terminals(&self, terminals: &Arc<PtyManager>) {
         self.lock().terminals.push(Arc::downgrade(terminals));
     }
 
-    /// Registers a running transfer. None when control has been taken back.
+    /// Registers a running transfer. Without a permission it asks for one and returns None.
     pub(crate) fn begin_transfer(self: &Arc<Self>, id: &str) -> Option<Transfer> {
+        self.use_tool(Tool::Files).ok()?;
         let mut state = self.lock();
-        if !self.has_control() {
+        if !state.files.allowed {
             return None;
         }
         state.last_file_use = Some(Instant::now());
@@ -344,17 +478,21 @@ impl ConsentGate {
         if matches!(payload, Payload::HostScreenPowerReq(_)) {
             return None;
         }
-        if self.has_control() {
+        // While a question is open nobody but the person may reach the buttons.
+        let is_asked = self.lock().question.is_some();
+        if self.has_control() && !is_asked {
             return Some(payload);
         }
         match payload {
+            Payload::TermData(_) | Payload::TermResize(_) | Payload::TermCredit(_) | Payload::TermClose(_)
+                if self.has_control() => Some(payload),
             // An app id may also start a program. Watching means the desktop.
             Payload::StartSession(ref start) if start.bundle_id != FULL_DESKTOP => None,
             Payload::AudioControl(audio) => Some(Payload::AudioControl(pb::AudioControlRequest {
                 mute_host: false,
                 ..audio
             })),
-            // Answered with a refusal by the tool policy.
+            // Answered with a refusal when it is not allowed.
             Payload::FsReq(_) | Payload::TermOpen(_) => Some(payload),
             Payload::StartSession(_)
             | Payload::StopSession(_)

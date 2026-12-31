@@ -39,7 +39,7 @@ internal static class Texts
         "Sprichst du gerade mit der Person, die dir helfen soll? Nur dann erlauben.",
         "Are you talking to the person who is meant to help you right now? Only then allow it.");
     public static string Control => Pick("Sehen und steuern", "View and control");
-    public static string ControlText => Pick("Maus und Tastatur sind freigegeben", "Mouse and keyboard are shared");
+    public static string ControlText => Pick("Maus und Tastatur sind freigegeben. Für Dateien wirst du extra gefragt.", "Mouse and keyboard are shared. You will be asked separately about files.");
     public static string ViewOnly => Pick("Nur zusehen", "View only");
     public static string ViewOnlyText => Pick("Nur der Bildschirm ist zu sehen", "Only the screen can be seen");
     public static string Decline => Pick("Ablehnen", "Decline");
@@ -63,6 +63,17 @@ internal static class Texts
     public static string SomebodyTalks => Pick(
         "Die andere Person spricht mit dir. Schalte dein Mikrofon ein, um zu antworten.",
         "The other person is talking to you. Switch on your microphone to answer.");
+    public static string AskFiles => Pick("Zugriff auf deine Dateien erlauben?", "Allow access to your files?");
+    public static string AskFilesText => Pick(
+        "Die andere Person kann dann Dateien ansehen, kopieren, ändern und löschen. Solange du hier nicht antwortest, reagieren ihre Maus und Tastatur nicht.",
+        "The other person can then view, copy, change and delete files. Until you answer, their mouse and keyboard do nothing.");
+    public static string AskTerminal => Pick("Befehlszeile erlauben?", "Allow the command line?");
+    public static string AskTerminalText => Pick(
+        "Damit kann die andere Person Befehle ausführen und alles an diesem Computer ändern. Solange du hier nicht antwortest, reagieren ihre Maus und Tastatur nicht.",
+        "With it the other person can run commands and change anything on this computer. Until you answer, their mouse and keyboard do nothing.");
+    public static string Block => Pick("Sperren", "Block");
+    public static string FilesAllowed => Pick("Deine Dateien sind freigegeben", "Your files are shared");
+    public static string TerminalAllowed => Pick("Die Befehlszeile ist freigegeben", "The command line is shared");
     public static string FilesOpen => Pick("Deine Dateien sind gerade geöffnet", "Your files are open right now");
     public static string TerminalOpen => Pick("Die Befehlszeile wird gerade benutzt", "The command line is in use right now");
 

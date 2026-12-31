@@ -1,8 +1,10 @@
 // Terminal of the other computer.
 import { FitAddon } from "/vendor/fit.mjs";
 import { Terminal } from "/vendor/xterm.mjs";
+import { isAsking } from "./transfers.js";
 
 const SCROLLBACK = 5000;
+const ASK_AGAIN_MS = 1000;
 const toBase64 = (bytes) => btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
 const fromBase64 = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
@@ -12,6 +14,7 @@ export class TerminalPanel {
   #screen = null;
   #fit = new FitAddon();
   #resize = null;
+  #asking = null; // timer while the person there is being asked
 
   constructor(options) {
     this.#o = options;
@@ -42,10 +45,22 @@ export class TerminalPanel {
   }
   #start() {
     this.#id = 1 + Math.floor(Math.random() * 0x7ffffffe);
+    this.#request();
+  }
+  #request() {
     const { cols, rows } = this.#screen;
     this.#o.send({ type: "term_open", term_id: this.#id, cols, rows, shell: "", cwd: "" });
   }
+  #waitForAnswer() {
+    if (!this.#asking) this.#screen.write("Dort steht jetzt die Frage, ob du die Befehlszeile benutzen darfst.\r\nBis zur Antwort reagieren Maus und Tastatur nicht.\r\n");
+    this.#asking = setTimeout(() => {
+      if (this.#o.box.hidden) return this.#stopped("Es wird nicht mehr auf die Antwort gewartet.");
+      this.#request();
+    }, ASK_AGAIN_MS);
+  }
   #stopped(text) {
+    clearTimeout(this.#asking);
+    this.#asking = null;
     this.#id = 0;
     this.#screen.write(`\r\n${text}\r\nEingabetaste drücken, um sie neu zu öffnen.\r\n`);
   }
@@ -54,7 +69,11 @@ export class TerminalPanel {
   receive(event) {
     if (!["term_open_resp", "term_data", "term_close"].includes(event.type)) return false;
     if (!this.#screen || event.term_id !== this.#id) return true;
-    if (event.type === "term_open_resp" && !event.ok) this.#stopped("Das andere Gerät gibt die Befehlszeile nicht frei.");
+    if (event.type === "term_open_resp") {
+      if (isAsking(event.error)) this.#waitForAnswer();
+      else if (!event.ok) this.#stopped("Die Befehlszeile ist dort nicht erlaubt.");
+      else this.#asking = null;
+    }
     if (event.type === "term_close") this.#stopped("Die Befehlszeile wurde beendet.");
     if (event.type === "term_data") {
       const data = fromBase64(event.data_b64 ?? "");
@@ -69,6 +88,7 @@ export class TerminalPanel {
     if (this.#id) this.#stopped("Die Verbindung war unterbrochen.");
   }
   close() {
+    clearTimeout(this.#asking);
     if (this.#id) this.#o.send({ type: "term_close", term_id: this.#id });
     this.#resize?.disconnect();
     this.#screen?.dispose();

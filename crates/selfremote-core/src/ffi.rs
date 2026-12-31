@@ -1148,6 +1148,14 @@ enum ControlEventJson {
         screen_off_active: bool,
         status_hint: String,
     },
+    /// Only for an app that shows the files itself.
+    FsReq {
+        req_id: u64,
+        op: &'static str,
+        path: String,
+        transfer_id: String,
+        offset: u64,
+    },
     FsResponse {
         req_id: u64,
         ok: bool,
@@ -1395,6 +1403,23 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
                 physical_lan: st.physical_lan,
                 screen_off_active: st.screen_off_active,
                 status_hint: st.status_hint.clone(),
+            }
+        }
+        Some(pb::control_envelope::Payload::FsReq(req)) => {
+            use pb::fs_request::Op;
+            let (op, path, transfer_id, offset) = match &req.op {
+                Some(Op::GetRoots(_)) => ("get_roots", "", "", 0),
+                Some(Op::ListDir(r)) => ("list_dir", r.path.as_str(), "", 0),
+                Some(Op::Mkdir(r)) => ("mkdir", r.path.as_str(), "", 0),
+                Some(Op::Download(r)) => ("download", r.path.as_str(), r.transfer_id.as_str(), r.offset),
+                _ => ("other", "", "", 0),
+            };
+            ControlEventJson::FsReq {
+                req_id: req.req_id,
+                op,
+                path: path.to_string(),
+                transfer_id: transfer_id.to_string(),
+                offset,
             }
         }
         Some(pb::control_envelope::Payload::FsResp(resp)) => {
@@ -2006,7 +2031,8 @@ unsafe fn help_gate(rt: *mut SelfRemoteRuntime) -> Option<Arc<crate::consent::Co
 
 /// Bits 0-1: 0 ready, 1 asking, 2 running, 3 over. Bit 2: control allowed.
 /// Bit 3: files open. Bit 4: terminal open. Bit 5: the line is broken and the
-/// session waits for the same device. Bits 8-9: 0 connecting, 1 number
+/// session waits for the same device. Bit 6: files allowed. Bit 7: terminal
+/// allowed. Bits 10-11: open question, 1 files, 2 terminal. Bits 8-9: 0 connecting, 1 number
 /// is reachable, 2 no connection, 3 refused by the service. Bits 32-63: request id.
 #[no_mangle]
 pub unsafe extern "C" fn selfremote_help_status(rt: *mut SelfRemoteRuntime) -> u64 {
@@ -2019,6 +2045,9 @@ pub unsafe extern "C" fn selfremote_help_status(rt: *mut SelfRemoteRuntime) -> u
         | u64::from(s.files_open) << 3
         | u64::from(s.terminal_open) << 4
         | u64::from(s.interrupted) << 5
+        | u64::from(s.files_allowed) << 6
+        | u64::from(s.terminal_allowed) << 7
+        | s.question.map_or(0, |tool| tool as u64) << 10
         | help_reachability(&*rt) << 8
         | u64::from(s.request_id) << 32
 }
@@ -2065,6 +2094,78 @@ pub unsafe extern "C" fn selfremote_help_set_control(rt: *mut SelfRemoteRuntime,
         Some(gate) if gate.set_control(allowed) => 0,
         _ => -1,
     }
+}
+
+/// `tool`: 1 files, 2 terminal. Yes only counts while that question is open,
+/// no also ends a permission. Returns 0 when it counted.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_help_set_tool(rt: *mut SelfRemoteRuntime, tool: u8, allowed: bool) -> i32 {
+    use crate::consent::Tool;
+    let tool = match tool {
+        1 => Tool::Files,
+        2 => Tool::Terminal,
+        _ => return -1,
+    };
+    match help_gate(rt) {
+        Some(gate) if gate.set_tool(tool, allowed) => 0,
+        _ => -1,
+    }
+}
+
+/// The app answers `fs_req` events itself, with the folder the person picked.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_help_leave_files_to_app(rt: *mut SelfRemoteRuntime) {
+    if let Some(gate) = help_gate(rt) {
+        gate.leave_files_to_app();
+    }
+}
+
+/// Answer to an `fs_req` event, or the result of storing a received file.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_help_files_answer(rt: *mut SelfRemoteRuntime, json: *const c_char) -> i32 {
+    if json.is_null() || !help_gate(rt).is_some_and(|gate| gate.allows(crate::consent::Tool::Files)) {
+        return -1;
+    }
+    let Some(payload) = CStr::from_ptr(json).to_str().ok().and_then(crate::app_files::answer) else {
+        return -2;
+    };
+    send_control_async(&*rt, payload)
+}
+
+/// Sends an open file as the answer to a `download`. Takes over the descriptor in any case.
+#[cfg(unix)]
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_help_files_send(
+    rt: *mut SelfRemoteRuntime,
+    req_id: u64,
+    transfer_id: *const c_char,
+    path: *const c_char,
+    fd: i32,
+    offset: u64,
+) -> i32 {
+    use std::os::fd::FromRawFd;
+    if fd < 0 {
+        return -1;
+    }
+    let file = std::fs::File::from_raw_fd(fd);
+    let Some(gate) = help_gate(rt) else { return -1 };
+    if transfer_id.is_null() || path.is_null() {
+        return -1;
+    }
+    let (Ok(id), Ok(path)) = (CStr::from_ptr(transfer_id).to_str(), CStr::from_ptr(path).to_str()) else {
+        return -2;
+    };
+    let (id, path) = (id.to_string(), path.to_string());
+    let rt = &*rt;
+    let Some(session) = rt.active_session.current.lock().ok().and_then(|g| g.clone()) else {
+        return -5;
+    };
+    rt.tokio_rt.spawn(async move {
+        if let Err(e) = session.send_opened_file(&gate, req_id, id, path, file, offset).await {
+            tracing::warn!("sending an opened file failed: {e}");
+        }
+    });
+    0
 }
 
 #[no_mangle]
@@ -6208,6 +6309,10 @@ pub unsafe extern "C" fn selfremote_send_file_blob(
     let Ok(path_str) = CStr::from_ptr(local_path).to_str() else {
         return -4;
     };
+    // Files of the person only leave when they allowed files.
+    if help_gate(rt).is_some_and(|gate| !gate.allows(crate::consent::Tool::Files)) {
+        return -6;
+    }
     let rt_ref = &*rt;
     let session = match rt_ref.active_session.current.lock().ok().and_then(|g| g.clone()) {
         Some(s) => s,

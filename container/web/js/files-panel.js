@@ -1,10 +1,12 @@
 // Files: this computer on the left, the other one on the right.
 import { canPickFolders, listFolder, mayUse, pickedFolders, pickFolder } from "./local-folders.js";
 import { bytes, html, icon } from "./markup.js";
-import { freeName, MAX_BYTES, Transfers } from "./transfers.js";
+import { freeName, isAsking, MAX_BYTES, Transfers, untilAnswered } from "./transfers.js";
 
 const PLACES = { home: "Eigener Ordner", desktop: "Desktop", downloads: "Downloads", documents: "Dokumente", root: "Computer" };
 const NOT_SHARED = "Das andere Gerät gibt diesen Ordner nicht frei.";
+const DENIED = "Der Zugriff auf Dateien ist dort nicht erlaubt.";
+const ASKING = "Dort steht jetzt die Frage, ob du Dateien sehen darfst. Bis zur Antwort reagieren Maus und Tastatur nicht.";
 const EMPTY = { path: "", up: null, entries: [], chosen: new Set(), note: "", isFolder: false };
 
 const sorted = (entries) => [...entries].sort((a, b) => b.isDir - a.isDir || a.name.localeCompare(b.name, "de"));
@@ -18,6 +20,7 @@ export class FilesPanel {
   #folders = [];
   #places = [];
   #dragged = null;
+  #isAsking = false;
   #front = "there"; // on a small screen only one side is visible
 
   constructor(options) {
@@ -34,7 +37,7 @@ export class FilesPanel {
   async open() {
     this.#draw();
     if (canPickFolders()) this.#folders = await pickedFolders();
-    if (!this.#places.length) await this.#openThere(null);
+    if (!this.#places.length && !this.#isAsking) await this.#openThere(null);
     this.#draw();
   }
   interrupt() {
@@ -48,22 +51,45 @@ export class FilesPanel {
     return this.#moves.receive(event);
   }
 
+  /** Runs `work` once the person there has agreed. Closing the panel ends the waiting. */
+  async #allowed(work) {
+    this.#isAsking = true;
+    const attempt = () => work().catch((error) => {
+      if (isAsking(error.message) && this.#there.note !== ASKING) {
+        this.#there = { ...this.#there, note: ASKING };
+        this.#drawSide("there");
+      }
+      throw error;
+    });
+    try {
+      return await untilAnswered(attempt, () => !this.#o.box.hidden && this.#o.box.isConnected);
+    } finally {
+      this.#isAsking = false;
+    }
+  }
+  async #roots() {
+    const answer = await this.#moves.ask({ op: "get_roots" });
+    if (!answer.ok) throw new Error(answer.error || "not shared");
+    return answer;
+  }
   async #openThere(path) {
+    if (this.#isAsking) return;
     this.#there = { ...this.#there, note: "Wird geladen" };
     this.#drawSide("there");
     try {
       if (path === null) {
-        const answer = await this.#moves.ask({ op: "get_roots" });
-        if (!answer.ok) throw new Error("not shared");
+        const answer = await this.#allowed(() => this.#roots());
         this.#places = answer.result_json?.roots ?? [];
         this.#moves.separator = answer.result_json?.path_separator || "/";
         this.#there = EMPTY;
       } else {
-        const { path: full, parent, entries } = await this.#moves.list(path);
+        const { path: full, parent, entries } = await this.#allowed(() => this.#moves.list(path));
         this.#there = { ...EMPTY, chosen: new Set(), path: full, up: parent, entries: sorted(entries), isFolder: true };
       }
-    } catch {
-      this.#there = { ...this.#there, note: NOT_SHARED };
+    } catch ({ message }) {
+      const isRefused = isAsking(message) || message === "consent-denied";
+      if (isRefused) this.#places = [];
+      this.#there = isRefused ? { ...EMPTY, note: DENIED } : { ...this.#there, note: NOT_SHARED };
     }
     this.#drawSide("there");
   }
@@ -127,6 +153,7 @@ export class FilesPanel {
     if (action === "fetch") await this.#copy("there", this.#chosen("there"));
     if (action === "cancel") this.#moves.cancel(i);
     if (action === "pick") await this.#pick();
+    if (action === "ask") await this.#openThere(null);
     if (action === "place" && name === "there") await this.#openThere(this.#places[i].path);
     if (action === "place" && name === "here" && (await mayUse(this.#folders[i]))) await this.#openHere([this.#folders[i]]);
     if (action === "up" && name === "there") await this.#openThere(this.#there.up);
@@ -194,10 +221,11 @@ export class FilesPanel {
         : html`${icon("page")}<span class="grow wrap">${e.name}</span><small class="num">${bytes(e.size)}</small>`}</div>`;
     const place = (label, sign, i) => html`<div class="li">${icon(sign)}<button class="open grow wrap" data-d="place" data-i="${i}">${label}</button></div>`;
     const places = isHere ? this.#folders.map((f, i) => place(f.name, "file", i))
-      : this.#places.map((p, i) => place(PLACES[p.kind] ?? `Laufwerk ${p.label.replace(/\\$/, "")}`, p.kind === "drive" ? "disk" : "file", i));
+      : this.#places.map((p, i) => place(PLACES[p.kind] ?? (p.kind === "custom" ? p.label : `Laufwerk ${p.label.replace(/\\$/, "")}`), p.kind === "drive" ? "disk" : "file", i));
     box.innerHTML = String(html`<h3>${icon(isHere ? "pc" : "win")}${isHere ? "Mein Gerät" : this.#o.name}</h3>
       ${side.isFolder && html`<div class="weg row"><button class="btn" data-d="up">Zurück</button><span class="path grow">${shown(side.path)}</span></div>`}
-      ${side.note && html`<p class="dim">${side.note}</p>`}
+      ${side.note && html`<p class="dim" role="status">${side.note}</p>`}
+      ${side.note === DENIED && html`<button class="btn" data-d="ask">Noch einmal fragen</button>`}
       <div class="inhalt">${side.isFolder ? side.entries.map(row) : places}
       ${side.isFolder && !side.entries.length && html`<p class="dim">Dieser Ordner ist leer.</p>`}
       ${isHere && !side.isFolder && this.#ownStart()}</div>`);

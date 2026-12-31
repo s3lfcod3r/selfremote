@@ -17,12 +17,18 @@ internal sealed class HelpController : IDisposable
     private readonly Stopwatch _running = new();
     private HelpSession? _session;
     private bool _declined;
+    private HelpTool _question;
 
     public HelpController(HelpWindow window)
     {
         _window = window;
         _window.Answered += Answer;
         _window.ControlChanged += allowed => _session?.SetControl(allowed);
+        _window.ToolAnswered += (tool, allowed) =>
+        {
+            _session?.SetTool(tool, allowed);
+            Update();
+        };
         _window.MicrophoneChanged += isOn =>
         {
             _session?.Voice.SetMicrophone(isOn);
@@ -39,6 +45,7 @@ internal sealed class HelpController : IDisposable
         _session?.DisposeLater();
         _session = null;
         _declined = false;
+        _question = HelpTool.None;
         _running.Reset();
         _connecting.Restart();
         _window.Render(new HelpScreen(HelpView.Connecting));
@@ -75,8 +82,11 @@ internal sealed class HelpController : IDisposable
                 break;
             case HelpPhase.Running:
                 if (!_running.IsRunning) _running.Start();
+                if (status.Question != _question && status.Question != HelpTool.None) session.OnQuestion();
+                _question = status.Question;
                 _window.Render(new HelpScreen(HelpView.Running, "", status.Control, status.FilesOpen, status.TerminalOpen,
-                    TimeSpan.FromSeconds((int)_running.Elapsed.TotalSeconds), status.Interrupted, session.Voice.State));
+                    TimeSpan.FromSeconds((int)_running.Elapsed.TotalSeconds), status.Interrupted, session.Voice.State,
+                    status.FilesAllowed, status.TerminalAllowed, status.Question));
                 break;
             case HelpPhase.Over:
                 Finish();

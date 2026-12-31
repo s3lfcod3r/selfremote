@@ -543,13 +543,23 @@ SelfRemoteRuntime *selfremote_help_runtime_create(void);
 void selfremote_help_set_device_name(const char *name);
 
 /// Bits 0-1: 0 ready, 1 asking, 2 running, 3 over. Bit 2: control allowed. Bit 3: files open.
-/// Bit 4: terminal open. Bits 8-9: 0 connecting, 1 reachable, 2 offline, 3 refused. Bits 32-63: request id.
+/// Bit 4: terminal open. Bit 6: files allowed. Bit 7: terminal allowed.
+/// Bits 10-11: open question, 1 files, 2 terminal. Bits 8-9: 0 connecting, 1 reachable, 2 offline, 3 refused. Bits 32-63: request id.
 uint64_t selfremote_help_status(SelfRemoteRuntime *rt);
 
 /// `answer`: 0 no, 1 view only, 2 view and control. Returns 0 when it reached the open request.
 int32_t selfremote_help_answer(SelfRemoteRuntime *rt, uint32_t request_id, uint8_t answer);
 
 int32_t selfremote_help_set_control(SelfRemoteRuntime *rt, bool allowed);
+
+/// `tool`: 1 files, 2 terminal. Yes only counts while that question is open, no also ends a permission.
+int32_t selfremote_help_set_tool(SelfRemoteRuntime *rt, uint8_t tool, bool allowed);
+
+/// The app answers `fs_req` events itself, with the folder the person picked.
+void selfremote_help_leave_files_to_app(SelfRemoteRuntime *rt);
+int32_t selfremote_help_files_answer(SelfRemoteRuntime *rt, const char *json);
+/// Takes over `fd` in any case. Not on Windows.
+int32_t selfremote_help_files_send(SelfRemoteRuntime *rt, uint64_t req_id, const char *transfer_id, const char *path, int32_t fd, uint64_t offset);
 
 /// Pair with Android 11+ built-in Wireless Debugging (`adb pair`) on `host:pairing_port` using `pairing_code`.
 /// Returns newly allocated JSON `{"ok":bool,"guid":"...","error":"..."}`; free with `selfremote_free_string`.

@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 use tracing::{debug, warn};
 
-use crate::consent::{ConsentGate, Grant, Permission};
+use crate::consent::{ConsentGate, Grant, Permission, Tool};
 use crate::error::{SelfRemoteError, Result};
 use crate::identity::{sha256_hex, DeviceIdentity};
 use crate::protocol::{
@@ -727,19 +727,36 @@ impl HostToolPolicy {
         }
     }
 
-    /// Without control granted by the person there are neither files nor terminal.
+    /// What the core may do itself right now. The person allows files and terminal one by one.
     fn current(
         policy: &std::sync::RwLock<HostToolPolicy>,
         consent: Option<&Arc<ConsentGate>>,
     ) -> Self {
         let policy = policy.read().map(|p| p.clone()).unwrap_or_default();
-        // An Android app has nothing of the person to show there, only its own folder.
-        let allowed = !cfg!(target_os = "android") && consent.is_none_or(|gate| gate.has_control());
+        // On Android the core sees nothing of the person, only the folder of the app.
+        let allows = |tool| !cfg!(target_os = "android") && consent.is_none_or(|gate| gate.allows(tool));
+        let app_has_files = consent.is_some_and(|gate| gate.app_has_files());
         Self {
-            allow_files: policy.allow_files && allowed,
-            allow_terminal: policy.allow_terminal && allowed,
+            allow_files: policy.allow_files && !app_has_files && allows(Tool::Files),
+            allow_terminal: policy.allow_terminal && allows(Tool::Terminal),
             ..policy
         }
+    }
+
+    /// Asks the person when the host offers `tool` at all. Err is the reason for the other side.
+    fn ask_first(
+        policy: &std::sync::RwLock<HostToolPolicy>,
+        consent: Option<&Arc<ConsentGate>>,
+        tool: Tool,
+    ) -> std::result::Result<(), &'static str> {
+        let Some(gate) = consent else { return Ok(()) };
+        let policy = policy.read().map(|p| p.clone()).unwrap_or_default();
+        let is_android = cfg!(target_os = "android");
+        let is_offered = match tool {
+            Tool::Files => policy.allow_files && (!is_android || gate.app_has_files()),
+            Tool::Terminal => policy.allow_terminal && !is_android,
+        };
+        if is_offered { gate.use_tool(tool) } else { Ok(()) }
     }
 
     pub fn to_fs_policy(&self) -> crate::fs_service::FsPolicy {
@@ -1328,6 +1345,52 @@ impl PeerSession {
             offset,
             0,
             link_mode,
+        )
+        .await
+    }
+
+    /// Sends a file that the app has opened itself, see `ConsentGate::leave_files_to_app`.
+    pub(crate) async fn send_opened_file(
+        &self,
+        gate: &Arc<ConsentGate>,
+        req_id: u64,
+        transfer_id: String,
+        remote_path: String,
+        file: std::fs::File,
+        offset: u64,
+    ) -> Result<()> {
+        let Some(_transfer) = gate.begin_transfer(&transfer_id) else {
+            return Err(SelfRemoteError::Protocol("files are not allowed".into()));
+        };
+        let total_size = file.metadata()?.len();
+        let offset = offset.min(total_size);
+        self.send_control(&pb::ControlEnvelope {
+            seq: 0,
+            payload: Some(pb::control_envelope::Payload::FsResp(pb::FsResponse {
+                req_id,
+                ok: true,
+                error: String::new(),
+                result: Some(pb::fs_response::Result::TransferAck(pb::FsTransferAck {
+                    transfer_id: transfer_id.clone(),
+                    total_size,
+                    accepted_offset: offset,
+                })),
+            })),
+        })
+        .await?;
+        let filename = remote_path.rsplit('/').next().unwrap_or_default().to_string();
+        send_open_file(
+            &self.backend,
+            &self.host_diag,
+            &self.control_in_tx,
+            1, // Download: Host -> Client
+            transfer_id,
+            file,
+            filename,
+            remote_path,
+            offset,
+            0,
+            self.link_mode_label().to_string(),
         )
         .await
     }
@@ -2289,6 +2352,15 @@ async fn complete_client_handshake(
 }
 
 /// Waits forever on a host without a consent gate.
+fn fs_refusal(req_id: u64, reason: &str) -> Bytes {
+    let resp = pb::FsResponse { req_id, ok: false, error: reason.into(), result: None };
+    encode_control(&pb::ControlEnvelope {
+        seq: 0,
+        payload: Some(pb::control_envelope::Payload::FsResp(resp)),
+    })
+    .unwrap_or_default()
+}
+
 async fn control_changed(rx: &mut Option<tokio::sync::watch::Receiver<bool>>) {
     if let Some(rx) = rx {
         if rx.changed().await.is_ok() {
@@ -2385,12 +2457,21 @@ fn spawn_session_loops(
                 }
                 match env.payload {
                     Some(pb::control_envelope::Payload::FsReq(req)) => {
-                        let policy_snap = policy_now();
-                        if let Some(gate) = consent.as_ref().filter(|_| policy_snap.allow_files) {
-                            gate.note_file_use();
-                        }
-                        let fs_policy = policy_snap.to_fs_policy();
                         let req_id = req.req_id;
+                        if !matches!(req.op, Some(pb::fs_request::Op::CancelTransfer(_))) {
+                            if let Err(reason) = HostToolPolicy::ask_first(&policy_ref, consent.as_ref(), Tool::Files) {
+                                let _ = reply_tx.send((fs_refusal(req_id, reason), false)).await;
+                                continue;
+                            }
+                            if consent.as_ref().is_some_and(|gate| gate.app_has_files() && gate.allows(Tool::Files)) {
+                                let env = pb::ControlEnvelope { seq: 0, payload: Some(pb::control_envelope::Payload::FsReq(req)) };
+                                if forward_tx.send(env).await.is_err() {
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
+                        let fs_policy = policy_now().to_fs_policy();
                         match &req.op {
                             Some(pb::fs_request::Op::CancelTransfer(cancel)) => {
                                 cancel_file_transfer(&cancel.transfer_id);
@@ -2562,7 +2643,8 @@ fn spawn_session_loops(
                         }
                     }
                     Some(pb::control_envelope::Payload::TermOpen(req)) => {
-                        let currently_allowed = policy_now().allow_terminal;
+                        let asked = HostToolPolicy::ask_first(&policy_ref, consent.as_ref(), Tool::Terminal);
+                        let currently_allowed = asked.is_ok() && policy_now().allow_terminal;
                         let active_mgr = if currently_allowed {
                             if allow_term_initial {
                                 Arc::clone(&pty_mgr)
@@ -2582,7 +2664,9 @@ fn spawn_session_loops(
                             let resp = pb::TermOpenResponse {
                                 term_id: req.term_id,
                                 ok: false,
-                                error: "Remote terminal is disabled on this Host (enable it in Security & Permissions)".into(),
+                                error: asked.err()
+                                    .unwrap_or("Remote terminal is disabled on this Host (enable it in Security & Permissions)")
+                                    .into(),
                                 shell_name: String::new(),
                                 cwd: String::new(),
                             };
@@ -3356,9 +3440,32 @@ async fn send_file_transfer_stream(
     max_bytes: u64,
     link_mode: String,
 ) -> Result<()> {
+    let file = std::fs::File::open(&local_path)
+        .map_err(|e| SelfRemoteError::Protocol(format!("open file failed: {e}")))?;
+    let filename = local_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    send_open_file(
+        backend, host_diag, ctrl_in_tx, direction, transfer_id, file, filename, remote_path, offset, max_bytes, link_mode,
+    )
+    .await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send_open_file(
+    backend: &SessionBackend,
+    host_diag: &Arc<std::sync::RwLock<HostDiagSnapshot>>,
+    ctrl_in_tx: &mpsc::Sender<(Bytes, bool)>,
+    direction: u8,
+    transfer_id: String,
+    mut file: std::fs::File,
+    filename: String,
+    remote_path: String,
+    offset: u64,
+    max_bytes: u64,
+    link_mode: String,
+) -> Result<()> {
     use std::io::Seek;
 
-    let meta = std::fs::metadata(&local_path)
+    let meta = file.metadata()
         .map_err(|e| SelfRemoteError::Protocol(format!("stat file failed: {e}")))?;
     let total_size = meta.len();
     let start_offset = offset.min(total_size);
@@ -3369,8 +3476,6 @@ async fn send_file_transfer_stream(
         available.min(max_bytes)
     };
 
-    let mut file = std::fs::File::open(&local_path)
-        .map_err(|e| SelfRemoteError::Protocol(format!("open file failed: {e}")))?;
     if start_offset > 0 {
         file.seek(std::io::SeekFrom::Start(start_offset))
             .map_err(|e| SelfRemoteError::Protocol(format!("seek file failed: {e}")))?;
@@ -3410,10 +3515,6 @@ async fn send_file_transfer_stream(
     while remaining > 0 {
         if is_blob_cancelled(&transfer_id) {
             let _ = stream.finish();
-            let filename = local_path
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_default();
             let cancel_env = pb::ControlEnvelope {
                 seq: 0,
                 payload: Some(pb::control_envelope::Payload::FileTransferProgress(
@@ -3554,7 +3655,16 @@ async fn read_file_transfer_stream(
         None
     };
 
-    let dest_path: PathBuf = if direction == 0 {
+    let app_has_files = consent.is_some_and(|gate| gate.app_has_files());
+    let dest_path: PathBuf = if direction == 0 && app_has_files {
+        // The app moves it into the folder of the person afterwards.
+        let safe_id: String = transfer_id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect();
+        let folder = crate::identity::default_cache_dir().join("selfremote-inbox").join(format!("to-{safe_id}"));
+        if std::fs::create_dir_all(&folder).is_err() {
+            return stream.stop_zero();
+        }
+        folder.join("file")
+    } else if direction == 0 {
         // Upload arriving on Host: enforce Host FsPolicy
         let policy = HostToolPolicy::current(policy_lock, consent).to_fs_policy();
         match crate::fs_service::resolve_safe_path(&policy, &remote_path, false) {
@@ -3792,6 +3902,23 @@ async fn read_file_transfer_stream(
             .await;
             return;
         }
+    }
+
+    if direction == 0 && app_has_files {
+        // Not finished for the other side before the app has put it in place.
+        let arrived = pb::FileTransferProgress {
+            transfer_id,
+            direction: 0,
+            remote_path,
+            filename: dest_path.to_string_lossy().to_string(),
+            total_bytes: total_size,
+            transferred_bytes: offset + written,
+            offset,
+            state: 0,
+            error: String::new(),
+            link_mode: link_mode.to_string(),
+        };
+        return emit_transfer_progress(ctrl_out_tx, None, arrived).await;
     }
 
     let reported_path = if direction == 1 {

@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## 1.4.0 and server 0.6.4 · December 2026
+- 🇬🇧 Files and command line are closed until the person at the other device allows each of them. While the question is open, mouse and keyboard from afar do nothing, so nobody can answer it for them. The permission can be taken back at any time. On Android the person picks one folder, and only that one can be seen. There the picture now has up to 60 pictures per second in the home network.
+- 🇩🇪 Dateien und Befehlszeile sind zu, bis die Person am anderen Gerät beides einzeln erlaubt. Solange die Frage offen ist, reagieren Maus und Tastatur von fern nicht, also kann niemand anders sie beantworten. Die Erlaubnis lässt sich jederzeit zurücknehmen. Auf Android wählt die Person einen Ordner aus, und nur der ist zu sehen. Dort hat das Bild im Heimnetz jetzt bis zu 60 Bilder pro Sekunde.
+
 ## 1.3.9 · December 2026
 - 🇬🇧 Smoother picture from Windows with large screens: the next picture is already being fetched while the last one is encoded. For more than 30 pictures per second the video unit of the graphics card now encodes the picture, not the processor. If there is none or it is too slow to answer, everything stays as before. In the home network the browser and the help program now find each other directly, so 60 pictures are allowed there. There the graphics card also gets the next picture while it still works on the last one.
 - 🇩🇪 Flüssigeres Bild von Windows mit großen Bildschirmen: Das nächste Bild wird schon geholt, während das letzte noch verpackt wird. Ab mehr als 30 Bildern pro Sekunde verpackt jetzt die Videoeinheit der Grafikkarte das Bild, nicht mehr der Prozessor. Gibt es keine oder antwortet sie zu langsam, bleibt alles wie bisher. Im Heimnetz finden sich Browser und Hilfe-Programm jetzt direkt, deshalb sind dort 60 Bilder erlaubt. Die Grafikkarte bekommt dort auch schon das nächste Bild, während sie noch am letzten arbeitet.

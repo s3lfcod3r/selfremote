@@ -300,6 +300,8 @@ async fn control_can_be_taken_back_and_given_again() {
     assert!(arrives(&client, &mut host, click()).await);
     // The screen of the person stays on in any case.
     assert!(!arrives(&client, &mut host, Payload::HostScreenPowerReq(Default::default())).await);
+    allow_tool(&gate, &mut client, Tool::Files).await;
+    allow_tool(&gate, &mut client, Tool::Terminal).await;
     assert!(files_work(&mut client, 1).await);
     assert!(gate.status().files_open);
     assert!(terminal_works(&mut client, 7).await);
@@ -313,13 +315,133 @@ async fn control_can_be_taken_back_and_given_again() {
 
     assert!(gate.set_control(true));
     assert!(arrives(&client, &mut host, click()).await);
-    assert!(files_work(&mut client, 3).await);
-    assert!(terminal_works(&mut client, 9).await);
+    // The old permissions are gone, each needs a new yes.
+    assert!(!files_work(&mut client, 3).await);
+    assert!(!terminal_works(&mut client, 9).await);
+    assert_eq!(gate.status().question, Some(Tool::Files));
+}
+
+/// Lets the admin ask for `tool` and the person say yes.
+async fn allow_tool(gate: &Arc<ConsentGate>, client: &mut Side, tool: Tool) {
+    let works = match tool {
+        Tool::Files => files_work(client, 90).await,
+        Tool::Terminal => terminal_works(client, 90).await,
+    };
+    assert!(!works, "open without a question");
+    assert_eq!(gate.status().question, Some(tool));
+    assert!(gate.set_tool(tool, true));
+}
+
+async fn files_error(client: &mut Side) -> String {
+    client.0.send_control(&env(list_files(70))).await.unwrap();
+    match reply(client, |p| matches!(p, Payload::FsResp(_))).await {
+        Payload::FsResp(r) => r.error,
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn control_alone_opens_neither_files_nor_terminal() {
+    let (gate, mut host, mut client) = connected(Permission::Control).await;
+    assert_eq!(files_error(&mut client).await, AWAITING_CONSENT);
+    // Nobody can click the button from afar while the question is open.
+    let start = pb::StartSessionRequest { bundle_id: "exe:cmd.exe".into(), ..Default::default() };
+    for payload in [click(), Payload::KeyEvent(Default::default()), Payload::TextCommit(Default::default()),
+        Payload::ClipboardSync(Default::default()), Payload::AppAction(Default::default()), Payload::StartSession(start)] {
+        assert!(!arrives(&client, &mut host, payload).await);
+    }
+    // One permission is not the other, and a yes needs its question.
+    assert!(!gate.set_tool(Tool::Terminal, true));
+    assert!(!terminal_works(&mut client, 1).await);
+    assert!(gate.set_tool(Tool::Files, true));
+    assert!(files_work(&mut client, 2).await);
+    assert!(arrives(&client, &mut host, click()).await);
+    assert!(!gate.status().terminal_allowed && gate.status().question.is_none());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_no_nobody_is_asked_again_at_once() {
+    let (gate, mut host, mut client) = connected(Permission::Control).await;
+    assert_eq!(files_error(&mut client).await, AWAITING_CONSENT);
+    assert!(gate.set_tool(Tool::Files, false));
+    assert_eq!(files_error(&mut client).await, CONSENT_DENIED);
+    assert!(gate.status().question.is_none() && !gate.set_tool(Tool::Files, true));
+    assert!(arrives(&client, &mut host, click()).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_cannot_be_dropped_without_a_permission() {
+    let (gate, _host, client) = connected(Permission::Control).await;
+    let file = std::env::temp_dir().join(format!("selfremote-drop-{}.txt", std::process::id()));
+    std::fs::write(&file, "x").unwrap();
+    client.0.send_file_blob(0, 0.0, 0.0, "drop-blob".into(), "a.txt".into(), file.clone()).await.ok();
+    until("the question", || gate.status().question == Some(Tool::Files)).await;
+    assert!(!crate::identity::default_cache_dir().join("selfremote-inbox").join("drop-blob").exists());
+    let target = file.with_extension("up");
+    let _ = client.0.send_file_transfer_upload("up-2".into(), file.clone(), target.display().to_string(), 0).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    assert!(!target.exists());
+    let _ = std::fs::remove_file(file);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_permission_ends_without_the_other() {
+    let (gate, mut host, mut client) = connected(Permission::Control).await;
+    allow_tool(&gate, &mut client, Tool::Files).await;
+    allow_tool(&gate, &mut client, Tool::Terminal).await;
+    assert!(terminal_works(&mut client, 5).await);
+    let running = gate.begin_transfer("one-ends").unwrap();
+    assert!(gate.set_tool(Tool::Files, false));
+    assert!(crate::transport::is_blob_cancelled("one-ends"));
+    drop(running);
+    assert!(!files_work(&mut client, 6).await && gate.status().terminal_open);
+    assert!(gate.set_tool(Tool::Terminal, false));
+    until("a closed terminal", || !gate.status().terminal_open).await;
+    assert!(!terminal_works(&mut client, 7).await);
+    assert!(arrives(&client, &mut host, click()).await);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_app_with_its_own_files_gets_the_requests_and_the_core_reads_nothing() {
+    let (gate, mut host, mut client) = connected(Permission::Control).await;
+    gate.leave_files_to_app();
+    allow_tool(&gate, &mut client, Tool::Files).await;
+    client.0.send_control(&env(list_files(3))).await.unwrap();
+    let got = tokio::time::timeout(SHORT, host.1.control_rx.recv()).await.unwrap().unwrap();
+    assert!(matches!(got.payload, Some(Payload::FsReq(r)) if r.req_id == 3));
+
+    let source = std::env::temp_dir().join(format!("selfremote-app-{}.txt", std::process::id()));
+    std::fs::write(&source, "hello").unwrap();
+    let outside = source.with_extension("outside");
+    client.0.send_file_transfer_upload("app-1".into(), source.clone(), outside.display().to_string(), 0).await.unwrap();
+    let arrived = loop {
+        let next = tokio::time::timeout(SHORT, host.1.control_rx.recv()).await.unwrap().unwrap();
+        if let Some(Payload::FileTransferProgress(p)) = next.payload {
+            if p.state == 0 {
+                break p;
+            }
+        }
+    };
+    assert!(!outside.exists() && arrived.remote_path == outside.display().to_string());
+    assert_eq!(std::fs::read(&arrived.filename).unwrap(), b"hello");
+
+    let file = std::fs::File::open(&source).unwrap();
+    host.0.send_opened_file(&gate, 4, "app-2".into(), "/a/b.txt".into(), file, 0).await.unwrap();
+    match reply(&mut client, |p| matches!(p, Payload::FsResp(_))).await {
+        Payload::FsResp(r) => assert!(r.ok && r.req_id == 4),
+        _ => unreachable!(),
+    }
+    gate.set_tool(Tool::Files, false);
+    let file = std::fs::File::open(&source).unwrap();
+    assert!(host.0.send_opened_file(&gate, 5, "app-3".into(), "/a/b.txt".into(), file, 0).await.is_err());
+    let _ = std::fs::remove_dir_all(std::path::Path::new(&arrived.filename).parent().unwrap());
+    let _ = std::fs::remove_file(source);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn taking_control_back_stops_a_running_transfer() {
-    let (gate, _host, _client) = connected(Permission::Control).await;
+    let (gate, _host, mut client) = connected(Permission::Control).await;
+    allow_tool(&gate, &mut client, Tool::Files).await;
     let transfer = gate.begin_transfer("running").unwrap();
     assert!(gate.status().files_open);
     gate.set_control(false);

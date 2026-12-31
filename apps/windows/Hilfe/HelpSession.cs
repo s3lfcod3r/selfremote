@@ -8,11 +8,15 @@ namespace SelfRemote.Hilfe;
 
 internal enum HelpPhase { Ready, Asking, Running, Over }
 
+/// What mouse and keyboard alone do not include. The numbers are those of the core.
+internal enum HelpTool { None, Files, Terminal }
+
 internal enum HelpNetwork { Connecting, Reachable, Offline, Refused }
 
 /// What the core reports, unpacked from one number.
 internal readonly record struct HelpStatus(
-    HelpPhase Phase, bool Control, bool FilesOpen, bool TerminalOpen, bool Interrupted, HelpNetwork Network, uint RequestId)
+    HelpPhase Phase, bool Control, bool FilesOpen, bool TerminalOpen, bool Interrupted, HelpNetwork Network, uint RequestId,
+    bool FilesAllowed, bool TerminalAllowed, HelpTool Question)
 {
     public static HelpStatus Unpack(ulong bits) => new(
         (HelpPhase)(bits & 3),
@@ -21,7 +25,10 @@ internal readonly record struct HelpStatus(
         (bits & 16) != 0,
         (bits & 32) != 0,
         (HelpNetwork)((bits >> 8) & 3),
-        (uint)(bits >> 32));
+        (uint)(bits >> 32),
+        (bits & 64) != 0,
+        (bits & 128) != 0,
+        (HelpTool)((bits >> 10) & 3));
 }
 
 /// One number and at most one help session. The core refuses everything until <see cref="Answer"/>
@@ -87,6 +94,12 @@ internal sealed class HelpSession : IDisposable
         _clipboard.Stop();
         ReleaseHeldInput();
     }
+
+    /// Answers the open question, or takes a permission back.
+    public void SetTool(HelpTool tool, bool allowed) => _bridge.HelpSetTool((byte)tool, allowed);
+
+    /// The core lets nothing through while a question is open, so a held key would stay down.
+    public void OnQuestion() => ReleaseHeldInput();
 
     /// Ends the session at once and makes the number worthless.
     public void Stop()
@@ -159,6 +172,7 @@ internal sealed class HelpSession : IDisposable
         _clipboard.OnSendImage = (hash, mime, data) => _bridge.SendClipboardImage(hash, mime, data);
         _clipboard.OnSendFiles = paths =>
         {
+            if (!Status.FilesAllowed) return;
             foreach (string path in paths)
                 _bridge.SendFileBlob(0, 0, 0, path);
         };

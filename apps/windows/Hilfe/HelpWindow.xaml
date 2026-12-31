@@ -139,25 +139,41 @@
                 </DockPanel>
                 <Border BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0" Padding="16,12">
                     <StackPanel>
-                        <TextBlock x:Name="InterruptedText" Text="{x:Static t:Texts.InterruptedText}" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,12" />
-                        <DockPanel>
-                            <CheckBox x:Name="ControlSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnControlSwitch" Unchecked="OnControlSwitch"
-                                      AutomationProperties.Name="{x:Static t:Texts.ShareInput}" />
-                            <TextBlock Text="{x:Static t:Texts.ShareInput}" FontSize="14" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <DockPanel Margin="0,14,0,0">
-                            <CheckBox x:Name="MicSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnMicSwitch" Unchecked="OnMicSwitch"
-                                      AutomationProperties.Name="{x:Static t:Texts.Microphone}" />
-                            <TextBlock Text="{x:Static t:Texts.Microphone}" FontSize="14" VerticalAlignment="Center" />
-                        </DockPanel>
-                        <TextBlock x:Name="VoiceText" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap" Margin="0,4,56,0" Foreground="{DynamicResource AccentText}" />
-                        <StackPanel x:Name="FilesRow" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFile}" /></Viewbox>
-                            <TextBlock Text="{x:Static t:Texts.FilesOpen}" FontSize="14" VerticalAlignment="Center" />
+                        <!-- The core blocks mouse and keyboard from afar while this is open. -->
+                        <StackPanel x:Name="QuestionPanel" Visibility="Collapsed" Margin="0,4,0,4">
+                            <TextBlock x:Name="QuestionTitle" AutomationProperties.LiveSetting="Assertive" FontSize="19" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock x:Name="QuestionText" FontSize="14" LineHeight="21" TextWrapping="Wrap" Margin="0,6,0,0" Foreground="{DynamicResource TextSecondary}" />
+                            <Grid Margin="0,16,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition /><ColumnDefinition Width="10" /><ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="ToolDeclineButton" Style="{StaticResource PlainButton}" Content="{x:Static t:Texts.Decline}" Click="OnToolDecline" />
+                                <Button x:Name="ToolAllowButton" Grid.Column="2" Style="{StaticResource MainButton}" Content="{x:Static t:Texts.Allow}" Click="OnToolAllow" />
+                            </Grid>
                         </StackPanel>
-                        <StackPanel x:Name="TerminalRow" Orientation="Horizontal" Margin="0,12,0,0">
-                            <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
-                            <TextBlock Text="{x:Static t:Texts.TerminalOpen}" FontSize="14" VerticalAlignment="Center" />
+                        <StackPanel x:Name="SwitchPanel">
+                            <TextBlock x:Name="InterruptedText" Text="{x:Static t:Texts.InterruptedText}" Visibility="Collapsed" FontSize="14" TextWrapping="Wrap" Margin="0,0,0,12" />
+                            <DockPanel>
+                                <CheckBox x:Name="ControlSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnControlSwitch" Unchecked="OnControlSwitch"
+                                          AutomationProperties.Name="{x:Static t:Texts.ShareInput}" />
+                                <TextBlock Text="{x:Static t:Texts.ShareInput}" FontSize="14" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <DockPanel Margin="0,14,0,0">
+                                <CheckBox x:Name="MicSwitch" DockPanel.Dock="Right" Style="{StaticResource Switch}" Checked="OnMicSwitch" Unchecked="OnMicSwitch"
+                                          AutomationProperties.Name="{x:Static t:Texts.Microphone}" />
+                                <TextBlock Text="{x:Static t:Texts.Microphone}" FontSize="14" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock x:Name="VoiceText" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" FontSize="13" TextWrapping="Wrap" Margin="0,4,56,0" Foreground="{DynamicResource AccentText}" />
+                            <DockPanel x:Name="FilesRow" Margin="0,12,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PlainButton}" Padding="12,6" MinHeight="0" FontSize="14" Content="{x:Static t:Texts.Block}" Click="OnFilesOff" />
+                                <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFile}" /></Viewbox>
+                                <TextBlock x:Name="FilesText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <DockPanel x:Name="TerminalRow" Margin="0,12,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PlainButton}" Padding="12,6" MinHeight="0" FontSize="14" Content="{x:Static t:Texts.Block}" Click="OnTerminalOff" />
+                                <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
+                                <TextBlock x:Name="TerminalText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
                         </StackPanel>
                     </StackPanel>
                 </Border>

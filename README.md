@@ -5,12 +5,12 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.3.9-33A78C)
+![Version](https://img.shields.io/badge/version-1.4.0-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
 ![App](https://img.shields.io/badge/android-Kotlin%20%2B%20Compose-9DBDD0)
-![Server](https://img.shields.io/badge/server-0.6.3-43D3AD)
+![Server](https://img.shields.io/badge/server-0.6.4-43D3AD)
 ![Deploy](https://img.shields.io/badge/deploy-GHCR%20%2B%20Unraid%20%C2%B7%20Cloudflare-6F95AD)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/s3lfcod3r)
 
@@ -51,13 +51,13 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 **📺 Help app for Android** (phone, tablet, TV box)
 - Same number, same **Allow** — works with fingers and with a remote control
 - **Viewing** works at once; for **controlling**, the app leads through the one switch Android asks for and turns it off again after the session
-- Receives text and files, lets you **talk to each other**, but gives **no access to files, sound or a command line**
+- Receives text and files, lets you **talk to each other**, and shows **one folder that the person picks**, but gives no access to other files, sound or a command line
 - Protected content (banking apps, films) stays black — Android decides that
 
 **🖥️ Admin program for Windows**
 - **One portable file**, or a setup with start menu entry
 - **Whole screen** or **single windows**, with sound
-- **Files**, **command line** and **clipboard** of the other computer
+- **Files**, **command line** and **clipboard** of the other computer. The person there has to allow files and the command line one by one
 - **My computers**: address book with online status and a history of past sessions
 - **Permanent access** for your own computers as a Windows service, also on the lock screen (needs the setup)
 
@@ -271,13 +271,13 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)
 - Gleiche Nummer, gleiches **Erlauben** — mit dem Finger und mit der Fernbedienung bedienbar
 - **Zusehen** klappt sofort; zum **Steuern** führt die App durch den einen Schalter, den Android verlangt, und schaltet ihn nach der Sitzung wieder aus
-- Empfängt Text und Dateien, lässt euch **miteinander sprechen**, gibt aber **keinen Zugriff auf Dateien, Ton oder eine Befehlszeile**
+- Empfängt Text und Dateien, lässt euch **miteinander sprechen**, zeigt **einen Ordner, den die Person selbst auswählt**, gibt aber keinen Zugriff auf andere Dateien, Ton oder eine Befehlszeile
 - Geschützte Inhalte (Banking-Apps, Filme) bleiben schwarz — das bestimmt Android
 
 **🖥️ Admin-Programm für Windows**
 - **Eine portable Datei** oder ein Setup mit Startmenü-Eintrag
 - **Ganzer Bildschirm** oder **einzelne Fenster**, mit Ton
-- **Dateien**, **Befehlszeile** und **Zwischenablage** des anderen Computers
+- **Dateien**, **Befehlszeile** und **Zwischenablage** des anderen Computers. Dateien und Befehlszeile muss die Person dort einzeln erlauben
 - **Meine Rechner**: Adressbuch mit Online-Anzeige und Verlauf der bisherigen Sitzungen
 - **Dauerzugriff** auf eigene Computer als Windows-Dienst, auch am Sperrbildschirm (braucht das Setup)
 

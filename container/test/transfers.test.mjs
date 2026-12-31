@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { answerTimes, isUnsteady } from "../web/js/line.js";
-import { freeName, MAX_BYTES, Transfers } from "../web/js/transfers.js";
+import { freeName, MAX_BYTES, Transfers, untilAnswered } from "../web/js/transfers.js";
 
 const base64 = (text) => Buffer.from(text).toString("base64");
 
@@ -123,4 +123,21 @@ test("a still picture does not make the line look unsteady", () => {
   assert.equal(isUnsteady(seen(0)), false);
   assert.equal(isUnsteady(seen(4)), true);
   assert.deepEqual(answerTimes([5, 6], 0, 30), []);
+});
+
+test("waits while the person there is being asked, and not longer", async () => {
+  const answers = ["awaiting-consent", "consent-busy", null];
+  const work = async () => {
+    const error = answers.shift();
+    if (error) throw new Error(error);
+    return "open";
+  };
+  assert.equal(await untilAnswered(work, () => true, 1), "open");
+  let asked = 0;
+  const denied = async () => { asked++; throw new Error("consent-denied"); };
+  await assert.rejects(untilAnswered(denied, () => true, 1), /consent-denied/);
+  assert.equal(asked, 1);
+  const closed = async () => { asked++; throw new Error("awaiting-consent"); };
+  await assert.rejects(untilAnswered(closed, () => false, 1));
+  assert.equal(asked, 2);
 });
