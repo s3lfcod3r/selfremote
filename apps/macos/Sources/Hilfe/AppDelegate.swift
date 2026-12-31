@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var window: HelpWindow?
     private var controller: HelpController?
+    private let logSaver = LogSaver()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let other = otherInstance() {
@@ -21,8 +22,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.mainMenu = Self.menu()
 
-        let server = ServerBlock.read(bundle: Bundle.main.bundleURL).flatMap { CoreBridge.use(server: $0) ? $0 : nil }
+        LogRecorder.shared.note(.start)
+        let block = ServerBlock.read(bundle: Bundle.main.bundleURL)
+        let server = block.flatMap { CoreBridge.use(server: $0) ? $0 : nil }
+        if server == nil { LogRecorder.shared.note(.problem(block == nil ? .noServer : .serverRefused, code: 0)) }
         let model = HelpModel(server: server?.host ?? "")
+        model.onSaveLog = { [weak self, weak model] in
+            self?.logSaver.save { isSaved in model?.logState = isSaved ? .saved : .failed }
+        }
         let window = HelpWindow(model: model)
         self.window = window
         if server == nil {
@@ -44,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        LogSaver.forgetPlaces()
         guard let controller else { return }
         controller.close()
         // The goodbye still has to get out, otherwise the other side waits for an answer.

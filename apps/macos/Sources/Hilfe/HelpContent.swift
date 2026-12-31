@@ -39,6 +39,8 @@ struct HelpContent: View {
                         .padding(.bottom, 16).accessibilityHidden(true)
                     if !model.server.isEmpty { ServerName(name: model.server) }
                     main
+                    // A question gets an answer, nothing else.
+                    if model.screen.view != .asking { SaveLog(model: model).padding(.top, 18) }
                 }
                 .padding(EdgeInsets(top: 14, leading: 30, bottom: 26, trailing: 30))
             }
@@ -71,6 +73,26 @@ private struct Header: View {
         }
         .frame(maxWidth: .infinity, minHeight: 40)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// For the person who wants to send the helper what went wrong.
+struct SaveLog: View {
+    @ObservedObject var model: HelpModel
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Button { model.onSaveLog?() } label: {
+                Text(Texts.saveLog).font(Theme.font(13)).underline().foregroundStyle(Theme.accentText).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if model.logState != .none {
+                Text(model.logState == .saved ? Texts.logSaved : Texts.logFailed)
+                    .font(Theme.font(13)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 

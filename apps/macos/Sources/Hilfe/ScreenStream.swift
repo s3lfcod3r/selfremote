@@ -29,6 +29,7 @@ final class ScreenStream: NSObject, @unchecked Sendable {
         static let congestionStep = 1.0
         static let congestionRest = 8.0
         static let retry = 1.0
+        static let reportEvery = 5.0
         static let userStopped = -3817 // SCStreamError.Code.userStopped
     }
 
@@ -77,6 +78,12 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     private let sound = SoundEncoder()
     private var isSoundOn = true
     private var canSound = true
+
+    // For the line in the log.
+    private var countSince = 0.0
+    private var countedPictures = 0
+    private var countedBytes = 0
+    private var countedSize = (width: 0, height: 0)
 
     init(
         onPicture: @escaping @Sendable (PackedPicture) -> Void,
@@ -187,7 +194,12 @@ final class ScreenStream: NSObject, @unchecked Sendable {
         attempt += 1
         let number = attempt
         Task { [weak self] in
-            let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            var content: SCShareableContent?
+            do {
+                content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            } catch {
+                Self.note(.captureList, error)
+            }
             let carried = Carried(value: content)
             self?.queue.async { [weak self] in self?.record(carried.value, attempt: number) }
         }
@@ -212,14 +224,22 @@ final class ScreenStream: NSObject, @unchecked Sendable {
             try next.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
             if canSound, sound != nil { try next.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue) }
         } catch {
+            Self.note(.captureStart, error)
             return retry()
         }
+        if canSound {
+            if sound == nil { LogRecorder.shared.note(.problem(.sound, code: 0)) }
+            sound?.onProblem = { LogRecorder.shared.note(.problem(.sound, code: $0)) }
+        }
+        LogRecorder.shared.note(.capture(true))
+        startCount()
         stream = next
         needsKey = true
         onScreen(points)
         let carried = Carried(value: next)
         next.startCapture { [weak self] error in
             let hasFailed = error != nil
+            if let error { Self.note(.captureStart, error) }
             guard let self else {
                 carried.value.stopCapture { _ in }
                 return
@@ -249,6 +269,7 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     private func tearDown() {
         // Answers that are still on their way belong to nobody now.
         attempt += 1
+        if stream != nil { LogRecorder.shared.note(.capture(false)) }
         stream?.stopCapture { _ in }
         stream = nil
         dropEncoder()
@@ -312,8 +333,27 @@ final class ScreenStream: NSObject, @unchecked Sendable {
         self.timer = timer
     }
 
+    private static func note(_ kind: LogEvent.Problem, _ error: any Error) {
+        LogRecorder.shared.note(.problem(kind, code: (error as NSError).code))
+    }
+
+    private func startCount() { (countSince, countedPictures, countedBytes) = (Self.now(), 0, 0) }
+
+    /// A screen that stands still sends nothing, and then there is nothing to write down.
+    private func reportCount(_ now: Double) {
+        let seconds = now - countSince
+        guard seconds >= Limit.reportEvery else { return }
+        if countedPictures > 0 {
+            LogRecorder.shared.note(.picture(
+                fps: Int((Double(countedPictures) / seconds).rounded()), width: countedSize.width, height: countedSize.height,
+                kbps: Int(Double(countedBytes) * 8 / 1000 / seconds), rtt: conditions.rttMs))
+        }
+        startCount()
+    }
+
     private func tick() {
         let now = Self.now()
+        reportCount(now)
         let shows = now - lastRemotePointer > Limit.pointerRest
         if shows != showsPointer {
             showsPointer = shows
@@ -387,6 +427,9 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     private func finished(_ picture: VideoEncoder.Picture?, isHevc: Bool, timeUs: UInt64, size: (UInt16, UInt16)) {
         underway -= 1
         if let picture {
+            countedPictures += 1
+            countedBytes += picture.data.count
+            if let encoder { countedSize = (encoder.width, encoder.height) }
             if picture.data.count < Limit.refineDone, !isLatestWaiting { refined = Limit.refinePasses }
             onPicture(PackedPicture(data: picture.data, isKey: picture.isKey, isHevc: isHevc,
                                     timeUs: timeUs, width: size.0, height: size.1))
@@ -398,11 +441,12 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     }
 
     private func makeEncoder(width: Int, height: Int, _ plan: StreamPlan) -> Bool {
-        encoder = VideoEncoder(width: width, height: height, isHevc: plan.isHevc)
+        let onProblem: @Sendable (Int) -> Void = { LogRecorder.shared.note(.problem(.encoder, code: $0)) }
+        encoder = VideoEncoder(width: width, height: height, isHevc: plan.isHevc, onProblem: onProblem)
         if encoder == nil, plan.isHevc {
             canHevc = false
             self.plan?.isHevc = false
-            encoder = VideoEncoder(width: width, height: height, isHevc: false)
+            encoder = VideoEncoder(width: width, height: height, isHevc: false, onProblem: onProblem)
         }
         applyRate(plan)
         return encoder != nil
@@ -451,6 +495,7 @@ extension ScreenStream: SCStreamOutput {
 extension ScreenStream: SCStreamDelegate {
     func stream(_ stream: SCStream, didStopWithError error: any Error) {
         let isByPerson = (error as NSError).code == Limit.userStopped
+        Self.note(.captureStopped, error)
         let ended = Carried(value: stream)
         queue.async { [self] in
             guard self.stream === ended.value else { return }

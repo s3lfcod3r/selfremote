@@ -15,8 +15,10 @@ public final class VideoEncoder: @unchecked Sendable {
     public let height: Int
     public let isHevc: Bool
     private let session: VTCompressionSession
+    private let onProblem: @Sendable (Int) -> Void
 
-    public init?(width: Int, height: Int, isHevc: Bool) {
+    /// `onProblem` gets the code of the system, on any thread.
+    public init?(width: Int, height: Int, isHevc: Bool, onProblem: @escaping @Sendable (Int) -> Void = { _ in }) {
         var made: VTCompressionSession?
         let wishes = [kVTVideoEncoderSpecification_EnableHardwareAcceleratedVideoEncoder: true] as CFDictionary
         let status = VTCompressionSessionCreate(
@@ -31,7 +33,11 @@ public final class VideoEncoder: @unchecked Sendable {
             refcon: nil,
             compressionSessionOut: &made
         )
-        guard status == noErr, let created = made else { return nil }
+        guard status == noErr, let created = made else {
+            onProblem(Int(status))
+            return nil
+        }
+        self.onProblem = onProblem
         self.width = width
         self.height = height
         self.isHevc = isHevc
@@ -64,7 +70,7 @@ public final class VideoEncoder: @unchecked Sendable {
 
     /// `done` comes on a queue of the system, with nil when there is no picture. False: it will never come.
     public func encode(_ buffer: CVPixelBuffer, timeUs: UInt64, asKey: Bool, done: @escaping @Sendable (Picture?) -> Void) -> Bool {
-        let isHevc = self.isHevc
+        let (isHevc, onProblem) = (self.isHevc, self.onProblem)
         let options: CFDictionary? = asKey ? [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary : nil
         let status = VTCompressionSessionEncodeFrame(
             session,
@@ -74,9 +80,11 @@ public final class VideoEncoder: @unchecked Sendable {
             frameProperties: options,
             infoFlagsOut: nil
         ) { status, _, sample in
+            if status != noErr { onProblem(Int(status)) }
             guard status == noErr, let sample else { return done(nil) }
             done(Self.unpack(sample, isHevc: isHevc))
         }
+        if status != noErr { onProblem(Int(status)) }
         return status == noErr
     }
 

@@ -13,6 +13,9 @@ final class HelpController {
     private var connectingSince = 0.0
     private var runningSince: Double?
     private var hasDeclined = false
+    private let log = LogRecorder.shared
+    private var seen: HelpStatus?
+    private var wasInputBlocked = false
 
     init(model: HelpModel) {
         self.model = model
@@ -21,16 +24,22 @@ final class HelpController {
             self?.session?.setControl(isAllowed)
             self?.update()
         }
-        model.onEnd = { [weak self] in self?.finish() }
-        model.onRestart = { [weak self] in self?.start() }
+        model.onEnd = { [weak self] in self?.finish(.person) }
+        model.onRestart = { [weak self] in
+            self?.log.note(.newNumber)
+            self?.start()
+        }
     }
 
     func start() {
         close()
         hasDeclined = false
         runningSince = nil
+        seen = nil
+        wasInputBlocked = false
         // First the screen: macOS only gives the permission to a fresh start, and that brings a new number.
         guard Permissions.canSeeScreen else {
+            log.note(.problem(.screenPermission, code: 0))
             model.show(HelpScreen(view: .permission))
             poll()
             return
@@ -39,9 +48,10 @@ final class HelpController {
         model.show(HelpScreen(view: .connecting))
         do {
             let session = try HelpSession()
-            session.onStoppedByPerson = { [weak self] in self?.finish() }
+            session.onStoppedByPerson = { [weak self] in self?.finish(.menu) }
             self.session = session
         } catch {
+            log.note(.problem(.core, code: (error as? CoreBridge.StartError)?.step ?? 0))
             model.show(HelpScreen(view: .failed))
             return
         }
@@ -72,6 +82,7 @@ final class HelpController {
             return
         }
         let status = session.status
+        note(status)
         switch status.phase {
         case .asking:
             model.show(HelpScreen(view: .asking))
@@ -81,11 +92,31 @@ final class HelpController {
             model.show(HelpScreen(view: .running, control: status.control, isInputBlocked: status.control && !Permissions.canControl,
                                   seconds: Int(Self.now() - since), interrupted: status.interrupted))
         case .over:
-            finish()
+            finish(hasDeclined ? .person : wasInterrupted ? .timeout : .helper)
         case .ready:
             model.show(waiting(session, status.network))
         }
     }
+
+    /// Writes down what is different from the last look.
+    private func note(_ status: HelpStatus) {
+        // The end is noted once, in `finish`. What was before it is still needed there.
+        guard status.phase != .over else { return }
+        let before = seen
+        seen = status
+        if before?.network != status.network { log.note(.server(status.network)) }
+        if status.phase == .asking, before?.phase != .asking { log.note(.asked) }
+        guard status.phase == .running else { return }
+        if let before, before.phase == .running {
+            if before.control != status.control { log.note(.control(status.control)) }
+            if before.interrupted != status.interrupted { log.note(.interrupted(status.interrupted)) }
+        }
+        let isBlocked = status.control && !Permissions.canControl
+        if isBlocked, !wasInputBlocked { log.note(.problem(.accessibility, code: 0)) }
+        wasInputBlocked = isBlocked
+    }
+
+    private var wasInterrupted: Bool { seen?.interrupted ?? false }
 
     private func waiting(_ session: HelpSession, _ network: HelpStatus.Network) -> HelpScreen {
         if network == .reachable {
@@ -101,12 +132,16 @@ final class HelpController {
         guard let session else { return }
         let status = session.status
         guard status.phase == .asking else { return }
-        if session.answer(request: status.requestId, allow: allow, control: control) { hasDeclined = !allow }
+        if session.answer(request: status.requestId, allow: allow, control: control) {
+            hasDeclined = !allow
+            log.note(.answered(!allow ? .no : control ? .control : .view))
+        }
         update()
     }
 
-    private func finish() {
+    private func finish(_ ending: LogEvent.Ending) {
         guard session != nil else { return }
+        log.note(.ended(ending))
         close()
         model.show(HelpScreen(view: hasDeclined ? .declined : .ended))
     }

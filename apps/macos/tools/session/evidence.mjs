@@ -36,6 +36,16 @@ export function watchFiles(pid, file) {
   });
 }
 
+/** Every log somebody saved in the home folder. */
+export function savedLogs() {
+  try {
+    return execFileSync("find", [homedir(), "-name", "SelfRemote-Protokoll-*"], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] })
+      .split("\n").filter(Boolean);
+  } catch (error) {
+    return String(error.stdout ?? "").split("\n").filter(Boolean);
+  }
+}
+
 /** Files with the word of this test in their name, and every inbox of the core. `except` belongs to the test. */
 export function foundFiles(token, except) {
   const places = [homedir(), "/private/tmp", "/private/var/folders", "/private/var/tmp", "/Users/Shared"];

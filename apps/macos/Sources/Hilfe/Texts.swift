@@ -2,7 +2,7 @@ import Foundation
 
 /// German on German computers, English everywhere else.
 enum Texts {
-    private static let isGerman = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") ?? false
+    static let isGerman = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") ?? false
     private static func pick(_ german: String, _ english: String) -> String { isGerman ? german : english }
 
     static let programName = pick("SelfRemote Hilfe", "SelfRemote Help")
@@ -75,6 +75,14 @@ enum Texts {
     static let failed = pick(
         "SelfRemote Hilfe konnte nicht starten. Lade das Programm neu herunter und öffne es noch einmal.",
         "SelfRemote Help could not start. Download the program again and open it once more.")
+
+    static let saveLog = pick("Protokoll speichern", "Save log")
+    static let logSaved = pick(
+        "Gespeichert. Du kannst die Datei deinem Helfer schicken. Bildschirminhalte, Passwörter und Dateinamen stehen nicht darin.",
+        "Saved. You can send the file to the person helping you. It contains no screen contents, passwords or file names.")
+    static let logFailed = pick(
+        "Das Speichern hat nicht geklappt. Wähle einen anderen Ort.",
+        "The file could not be saved. Choose another place.")
 
     // Only on the Mac: the permissions of the system.
     static let screenTitle = pick("Bildschirm freigeben", "Share your screen")

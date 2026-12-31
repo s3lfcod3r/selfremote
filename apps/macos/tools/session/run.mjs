@@ -4,11 +4,11 @@
 //   node run.mjs <SelfRemote-Hilfe.app> <folder with desk and core-check> <folder for the pictures>
 import { execFileSync, spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "./browser.mjs";
-import { captureObjects, foundFiles, watchFiles } from "./evidence.mjs";
+import { captureObjects, foundFiles, savedLogs, watchFiles } from "./evidence.mjs";
 import * as page from "./page.mjs";
 import { startServer } from "./server.mjs";
 import { check, finish, info, maybe, notTested, pause, until } from "./tools.mjs";
@@ -19,9 +19,10 @@ if (!pictures) {
   process.exit(2);
 }
 const WORDS = {
-  de: { view: "Nur zusehen", control: "Sehen und steuern", allow: "Erlauben", decline: "Ablehnen", end: "Beenden", again: "Neue Nummer anzeigen" },
-  en: { view: "View only", control: "View and control", allow: "Allow", decline: "Decline", end: "End", again: "Show a new number" },
+  de: { view: "Nur zusehen", control: "Sehen und steuern", allow: "Erlauben", decline: "Ablehnen", end: "Beenden", again: "Neue Nummer anzeigen", log: "Protokoll speichern" },
+  en: { view: "View only", control: "View and control", allow: "Allow", decline: "Decline", end: "End", again: "Show a new number", log: "Save log" },
 };
+const TYPED = "Gruß 12 €@";
 const MEASURE_MS = 20_000;
 const EFFECT_MS = 2_500; // time in which something forbidden would have shown
 const UTF8 = { ...process.env, LANG: "en_US.UTF-8" };
@@ -304,9 +305,10 @@ async function withControl(number) {
   await maybe(async () => (await numbers()).isDirect, 8000);
   const sees = canLook && captureObjects(help.child.pid) > 0;
   photograph("running-control");
+  check("the running session has the button for the log", isThere(words.log));
   await browser.picture(join(pictures, "browser-picture.png"));
 
-  const [typed, pasted] = ["Gruß 12 €@", ` ${token} from the browser`];
+  const [typed, pasted] = [TYPED, ` ${token} from the browser`];
   const effect = await useInput(typed, pasted);
   const clicked = effect.lines.find((line) => line.click)?.click;
   check("control: a click arrives at the right place", clicked?.every((value, i) => Math.abs(value - stage.click_at[i]) < 4), `${clicked} instead of ${stage.click_at}`);
@@ -342,6 +344,49 @@ async function withControl(number) {
   await isOver("ended here", sees);
 }
 
+/* ---------- the log ---------- */
+const LOG_LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} (${[
+  "start", "new-number", "server (connecting|reachable|offline|refused)", "asked", "answered (no|view|control)", "control (on|off)",
+  "interrupted", "resumed", "way (lan|direct|relay)", "capture (on|off)", "picture fps=\\d+ size=\\d+x\\d+ kbps=\\d+ rtt=\\d+",
+  "ended by=(person|menu|helper|timeout)", "problem [a-z-]+ code=-?\\d+",
+].join("|")})$`);
+
+/** Saves the log of a whole session with the button of the window, like a tester would. */
+async function saveLog(number) {
+  const before = new Set(savedLogs());
+  const isNew = () => savedLogs().find((path) => !before.has(path));
+  if (!check("the page after a session has the button for the log", isThere(WORDS[help.language].log))) return;
+  check("nothing of the log is on the disk before the click", before.size === 0);
+  await press("button", WORDS[help.language].log);
+  await pause(3000);
+  photograph("save-log-dialog");
+  desk("return"); // the usual button of the dialog of the system
+  let path = await maybe(isNew, 8000);
+  const save = !path && desk("find", help.child.pid, "button", "Save");
+  if (save) {
+    desk("click", save.x + save.width / 2, save.y + save.height / 2);
+    path = await maybe(isNew, 8000);
+  }
+  if (!path) return notTested("the saved log", "the dialog for saving could not be operated here, the unit tests cover the text");
+  const text = readFileSync(path, "utf8");
+  rmSync(path);
+  writeFileSync(join(pictures, "log-example.txt"), text);
+  const [head, body = ""] = text.split("---\n");
+  check("log: the head", /^SelfRemote log 1\nprogram: help-mac [\d.]+\nsystem: macOS [\d.]+ \w+\nlanguage: en\nsaved: \S+\n$/.test(head));
+  const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
+  check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
+  const missing = ["start", "server reachable", "asked", "answered control", "control off", "picture fps=", "ended by=person"]
+    .filter((word) => !body.includes(` ${word}`));
+  check("log: tells what happened", !missing.length, missing.join(", "));
+  const { host } = new URL(server.address);
+  const secrets = { number, "number in groups": number.replace(/(...)(?=.)/g, "$1 "), "server address": host, "server name": "127.0.0.1",
+    "server key": server.root, "home folder": homedir(), "user name": userInfo().username, "computer name": hostname(), "typed text": TYPED, "test word": token };
+  for (const [name, secret] of Object.entries(secrets)) check(`log: no ${name}`, !text.includes(secret));
+  const label = help.language === "de" ? "Gespeichert." : "Saved.";
+  check("the window says that the log is saved", await maybe(() => desk("texts", help.child.pid).some((one) => one.startsWith(label)), 5000));
+  photograph("log-saved");
+}
+
 /* ---------- order ---------- */
 async function all() {
   const rights = desk("rights");
@@ -366,11 +411,14 @@ async function all() {
   const number = await maybe(shownNumber);
   if (!check("the window shows its number", number && server.numbers().includes(number))) return;
   photograph("ready");
+  check("the page with the number has the button for the log", isThere(WORDS.de.log));
 
   await declined(number);
   await viewOnly(await newNumber());
   await startHelp("en");
-  await withControl(await until("the number", shownNumber));
+  const second = await until("the number", shownNumber);
+  await withControl(second);
+  await saveLog(second);
   await stop(help.child);
   nothingWritten("at the very end");
   await searchWorks();

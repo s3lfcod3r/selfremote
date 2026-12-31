@@ -13,6 +13,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         var viewOnly = false
         var isSmall = false
         var hasCopied = false
+        var logState = LogState.none
     }
 
     private static let server = "help.example.net"
@@ -35,6 +36,9 @@ final class Gallery: NSObject, NSApplicationDelegate {
         Page(name: "15-offline", screen: HelpScreen(view: .offline)),
         Page(name: "16-refused", screen: HelpScreen(view: .refused)),
         Page(name: "17-failed", screen: HelpScreen(view: .failed)),
+        Page(name: "18-ended-log-saved", screen: HelpScreen(view: .ended), logState: .saved),
+        Page(name: "19-running-log-saved", screen: HelpScreen(view: .running, control: true, seconds: 83), logState: .saved),
+        Page(name: "20-failed-log-not-saved", screen: HelpScreen(view: .failed), logState: .failed),
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -60,6 +64,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         model.wantsControl = !page.viewOnly
         model.isSmall = page.isSmall
         model.hasCopied = page.hasCopied
+        model.logState = page.logState
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }

@@ -118,6 +118,7 @@ struct LiveBar: View {
                 }
                 .toggleStyle(.switch)
                 if screen.isInputBlocked { InputHint() }
+                SaveLog(model: model)
                 // Rows for open files and the command line belong here, once this program can open them.
             }
             .font(Theme.font(14))

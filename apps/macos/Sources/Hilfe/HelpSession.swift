@@ -23,6 +23,7 @@ final class HelpSession {
     private let awake = KeepAwake()
     private var screenObserver: (any NSObjectProtocol)?
     private var isStopped = false
+    private var knownWay: LinkTier?
 
     init() throws {
         let relay = EventRelay()
@@ -145,7 +146,12 @@ final class HelpSession {
         guard !isStopped else { return }
         switch event.type {
         case "link_quality":
-            screen.setLink(LinkTier(mode: event.linkMode), rttMs: event.rttMs ?? 0)
+            let tier = LinkTier(mode: event.linkMode)
+            if tier != knownWay {
+                knownWay = tier
+                LogRecorder.shared.note(.way(tier))
+            }
+            screen.setLink(tier, rttMs: event.rttMs ?? 0)
         case "relay_budget":
             screen.setBudget(RelayBudget(event: event))
         case "stream_quality":

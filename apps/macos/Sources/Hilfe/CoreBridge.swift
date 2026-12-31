@@ -4,7 +4,8 @@ import HelpLogic
 
 /// The core written in Rust. It decides who gets in; nothing here can go around it.
 final class CoreBridge: @unchecked Sendable {
-    struct StartError: Error {}
+    /// `step` tells which part of the start failed: 1 the runtime, 2 closing files and command line, 3 the host.
+    struct StartError: Error { let step: Int }
 
     typealias StatusHandler = @Sendable (String) -> Void
     typealias EventHandler = @Sendable (ControlEvent) -> Void
@@ -27,11 +28,11 @@ final class CoreBridge: @unchecked Sendable {
 
     init(onStatus: @escaping StatusHandler, onEvent: @escaping EventHandler) throws {
         pthread_rwlock_init(gate, nil)
-        guard let runtime = selfremote_help_runtime_create() else { throw StartError() }
+        guard let runtime = selfremote_help_runtime_create() else { throw StartError(step: 1) }
         // Files and command line stay closed. A session without this answer must not begin.
         guard selfremote_set_remote_tool_policy(runtime, false, false, "") == 0 else {
             selfremote_runtime_destroy(runtime)
-            throw StartError()
+            throw StartError(step: 2)
         }
         // Never given back: a late call of the core must still find it. It is a few bytes per number.
         let handlers = Unmanaged.passRetained(Handlers(onStatus: onStatus, onEvent: onEvent)).toOpaque()
@@ -39,7 +40,7 @@ final class CoreBridge: @unchecked Sendable {
         let port = selfremote_start_host(runtime, Self.anyPort, &pin, Self.pinLength, receiveEvent, nil, receiveStatus, handlers)
         guard port != 0 else {
             selfremote_runtime_destroy(runtime)
-            throw StartError()
+            throw StartError(step: 3)
         }
         self.runtime = runtime
     }

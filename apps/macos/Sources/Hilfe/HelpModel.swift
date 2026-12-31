@@ -4,6 +4,8 @@ import HelpLogic
 
 enum HelpView { case noServer, permission, connecting, ready, asking, running, ended, declined, offline, refused, failed }
 
+enum LogState { case none, saved, failed }
+
 /// Everything the window shows.
 struct HelpScreen: Equatable {
     var view: HelpView
@@ -22,12 +24,14 @@ final class HelpModel: ObservableObject {
     @Published var wantsControl = true
     @Published var isSmall = false
     @Published var hasCopied = false
+    @Published var logState = LogState.none
 
     var onViewChange: ((_ before: HelpView, _ now: HelpView) -> Void)?
     var onAnswer: ((_ allow: Bool, _ control: Bool) -> Void)?
     var onControl: ((Bool) -> Void)?
     var onEnd: (() -> Void)?
     var onRestart: (() -> Void)?
+    var onSaveLog: (() -> Void)?
 
     init(server: String) { self.server = server }
 
@@ -37,6 +41,7 @@ final class HelpModel: ObservableObject {
         if before != next.view {
             isSmall = false
             hasCopied = false
+            logState = .none
             if next.view == .asking { wantsControl = true }
         }
         screen = next

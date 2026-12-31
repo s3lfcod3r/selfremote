@@ -1,6 +1,6 @@
 // Hands and eyes of the session test on the Mac: finds and clicks buttons like a person, and opens a window that
 // writes down what reaches it. Only for tests, never part of the program.
-//   desk rights | screen | mouse | click <x> <y> | texts <pid> | find <pid> button|switch <text> | window <pid> | stage <log>
+//   desk rights | screen | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch <text> | window <pid> | stage <log>
 import AppKit
 import ApplicationServices
 
@@ -88,6 +88,13 @@ func click(_ point: CGPoint) {
     for (type, wait) in [(CGEventType.mouseMoved, 80_000), (.leftMouseDown, 60_000), (.leftMouseUp, 60_000)] {
         CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
         usleep(useconds_t(wait))
+    }
+}
+
+func pressReturn() {
+    for isDown in [true, false] {
+        CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: isDown)?.post(tap: .cghidEventTap)
+        usleep(60_000)
     }
 }
 
@@ -201,6 +208,8 @@ case "screen":
 case "mouse":
     let at = CGEvent(source: nil)?.location ?? .zero
     say([Double(at.x), Double(at.y)])
+case "return":
+    pressReturn()
 case "click" where words.count == 3:
     click(CGPoint(x: Double(words[1])!, y: Double(words[2])!))
 case "texts":

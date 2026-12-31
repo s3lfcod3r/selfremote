@@ -11,6 +11,9 @@ public final class SoundEncoder {
     private static let quietPacketsSent = 8
     private static let mostWaiting = packetFrames * 16
 
+    /// Gets the code of the system when a piece of sound could not be packed.
+    public var onProblem: (Int) -> Void = { _ in }
+
     private let plain: AVAudioFormat
     private let packed: AVAudioFormat
     private let converter: AVAudioConverter
@@ -99,6 +102,7 @@ public final class SoundEncoder {
             status.pointee = .haveData
             return input
         }
+        if let problem { onProblem(problem.code) }
         guard problem == nil, output.packetCount > 0 else { return nil }
         let place = output.packetDescriptions?.pointee
         let start = Int(place?.mStartOffset ?? 0)
