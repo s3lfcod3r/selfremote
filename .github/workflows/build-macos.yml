@@ -1,0 +1,174 @@
+# Only builds and tests the help program for the Mac. Nothing is published.
+name: Mac
+
+on:
+  push:
+    branches: [mac-hilfe]
+    paths:
+      - apps/macos/**
+      - scripts/build-macos.sh
+      - .github/workflows/build-macos.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Versions
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          sw_vers; swift --version; rustc --version; node --version
+
+      - name: No foreign servers
+        run: node scripts/check-foreign-servers.mjs
+
+      - name: Core
+        run: scripts/build-macos.sh core
+
+      - name: Unit tests
+        run: swift test --package-path apps/macos
+
+      - name: Program
+        run: scripts/build-macos.sh swift
+
+      - name: Bundle, signature and zip
+        run: scripts/build-macos.sh package
+
+      - name: Starts without a server and stays open
+        run: |
+          build/macos/SelfRemote-Hilfe.app/Contents/MacOS/SelfRemote-Hilfe &
+          program=$!
+          sleep 10
+          kill -0 "$program" || { echo "the program ended by itself"; exit 1; }
+          if lsof -a -p "$program" -i -n -P; then echo "it uses the network without a server"; exit 1; fi
+          kill "$program"
+
+      - name: Tools for the tests
+        run: scripts/build-macos.sh tools
+
+      - name: Core against the server of this repository
+        run: |
+          npm ci --prefix container --omit=dev --ignore-scripts --no-audit --no-fund
+          node apps/macos/tools/server-check.mjs core build/macos/test/core-check
+
+      - name: Program against the server of this repository
+        run: |
+          echo 'import CoreGraphics; print(CGPreflightScreenCaptureAccess())' > "$RUNNER_TEMP/screen.swift"
+          if [ "$(swift "$RUNNER_TEMP/screen.swift")" = true ]; then
+            node apps/macos/tools/server-check.mjs app build/macos/SelfRemote-Hilfe.app
+          else
+            echo "::warning::NOT TESTED: this runner may not record the screen, so the program shows no number here."
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SelfRemote-Hilfe-Mac
+          path: build/macos/SelfRemote-Hilfe-Mac.zip
+          if-no-files-found: error
+          retention-days: 3
+
+      # As one file, otherwise the permission to start gets lost.
+      - name: Pack for the session
+        run: tar -cf "$RUNNER_TEMP/mac-test.tar" -C build/macos SelfRemote-Hilfe.app test
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-test
+          path: ${{ runner.temp }}/mac-test.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  # The part of the web page that is written in Rust, built like in container/Dockerfile.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Browser part
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          cargo install wasm-bindgen-cli --version 0.2.130 --locked
+          RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo build --locked --release \
+            --manifest-path crates/selfremote-web/Cargo.toml --target wasm32-unknown-unknown
+          wasm-bindgen --target web --no-typescript --out-dir container/web/pkg \
+            crates/selfremote-web/target/wasm32-unknown-unknown/release/selfremote_web.wasm
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-pkg
+          path: container/web/pkg
+          if-no-files-found: error
+          retention-days: 1
+
+  # Everything on one computer: server, browser, program and a person's clicks.
+  session:
+    needs: [build, web]
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-test
+          path: ${{ runner.temp }}/mac-test
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-pkg
+          path: container/web/pkg
+
+      - name: Unpack
+        run: |
+          mkdir -p build/macos/pictures
+          tar -xf "$RUNNER_TEMP/mac-test/mac-test.tar" -C build/macos
+          npm ci --prefix container --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Every page, light and dark, German and English
+        run: |
+          for language in de en; do
+            build/macos/test/preview/SelfRemote-Hilfe.app/Contents/MacOS/SelfRemote-Hilfe \
+              "$PWD/build/macos/pictures" -AppleLanguages "($language)"
+          done
+
+      - name: A real session
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: node apps/macos/tools/session/run.mjs build/macos/SelfRemote-Hilfe.app build/macos/test build/macos/pictures
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: mac-pictures
+          path: build/macos/pictures
+          if-no-files-found: warn
+          retention-days: 3
