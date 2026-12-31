@@ -29,7 +29,7 @@ const TERM_READ_CHUNK: usize = 8 * 1024;
 const MAX_CONCURRENT_TERMS: usize = 16;
 
 pub fn supports_remote_terminal() -> bool {
-    cfg!(any(target_os = "linux", target_os = "windows"))
+    cfg!(any(target_os = "linux", target_os = "windows", feature = "test-terminal"))
 }
 
 struct FlowWindow {
@@ -263,7 +263,7 @@ fn send_ctrl_envelope(ctrl_tx: &mpsc::Sender<(Bytes, bool)>, env: pb::ControlEnv
 // Unix POSIX PTY Backend (Linux)
 // ============================================================================
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", all(target_os = "macos", feature = "test-terminal")))]
 mod platform_impl {
     use super::*;
     use std::ffi::{CStr, CString};
@@ -287,6 +287,14 @@ mod platform_impl {
     const TIOCSWINSZ: u64 = 0x5414;
     #[cfg(target_os = "linux")]
     const TIOCSCTTY: u64 = 0x540E;
+    #[cfg(target_os = "macos")]
+    const O_RDWR: i32 = 0x0002;
+    #[cfg(target_os = "macos")]
+    const O_NOCTTY: i32 = 0x0002_0000;
+    #[cfg(target_os = "macos")]
+    const TIOCSWINSZ: u64 = 0x8008_7467;
+    #[cfg(target_os = "macos")]
+    const TIOCSCTTY: u64 = 0x2000_7461;
 
     extern "C" {
         fn posix_openpt(flags: i32) -> i32;
@@ -1027,7 +1035,7 @@ mod platform_impl {
 // Unsupported OS Stub (Android)
 // ============================================================================
 
-#[cfg(not(any(target_os = "linux", target_os = "windows")))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", all(target_os = "macos", feature = "test-terminal"))))]
 mod platform_impl {
     use super::*;
 

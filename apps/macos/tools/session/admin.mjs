@@ -379,10 +379,16 @@ async function terminal(host, shared) {
   await admin.pressUntil("Command line", asking);
   check("command line: the window waits for the other person", asking());
   host.stdin.write("t");
-  // The stand-in runs on a Mac, and a Mac offers no command line to others.
-  check("command line: the window says that there is none over there", await maybe(() => !asking() && admin.says("The command line is not allowed there."), 10_000));
-  admin.photograph("terminal-refused");
-  notTested("a command over there", "needs a computer with Windows or Linux on the other side");
+  await maybe(() => !asking() && !admin.says("Loading"), 10_000);
+  await pause(1500);
+  // The answer is not in the words that are typed.
+  desk("type", `echo sr$((40+2))ok | tee ${join(shared, "made.txt")}`);
+  desk("return");
+  check("command line: a command runs over there", await maybe(() => existsSync(join(shared, "made.txt")) && readFileSync(join(shared, "made.txt"), "utf8").trim() === "sr42ok", 8000));
+  check("command line: its answer is shown", await maybe(() => admin.says("sr42ok"), 5000));
+  admin.photograph("terminal-open");
+  host.stdin.write("T");
+  check("command line: taken back, it closes at once", await maybe(() => admin.says("The command line has ended."), 8000));
 }
 
 /* ---------- the log ---------- */
@@ -411,7 +417,7 @@ async function saveLog(numbers, deviceKey) {
   const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
   check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
   const missing = ["start", "connecting", "asked", "connected", "way ", "picture fps=", "control off", "control on", "files asked", "files on",
-    "files off", "terminal asked", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
+    "files off", "terminal asked", "terminal on", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
     .filter((word) => !body.includes(` ${word}`));
   check("log: tells what happened", !missing.length, missing.join(", "));
   const secrets = { "server address": new URL(server.address).host, "server name": "127.0.0.1", "server key": server.root, "device key": deviceKey,
