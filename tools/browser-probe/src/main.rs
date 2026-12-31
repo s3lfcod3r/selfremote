@@ -26,6 +26,8 @@ use tokio::runtime::Runtime;
 
 const WRONG_ROOT: [u8; 32] = [8; 32];
 const NAL_KEYFRAME: u8 = 5;
+/// The browser only shows the window it asked for.
+const WHOLE_SCREEN: u32 = 2_147_483_392;
 const NAL_DELIMITER: u8 = 9;
 
 fn now_us() -> u64 {
@@ -144,7 +146,7 @@ fn stream(
         let frame = VideoFrame {
             codec: VideoCodec::H264,
             flags: if key { VIDEO_FLAG_KEYFRAME } else { 0 },
-            window_id: 1,
+            window_id: WHOLE_SCREEN,
             timestamp_us: now_us(),
             width: width.parse().unwrap(),
             height: height.parse().unwrap(),
