@@ -148,7 +148,7 @@ internal sealed class HelpSession : IDisposable
         _capture.UiDispatcher = _ui;
         _capture.DynamicResolutionEnabled = true;
         _capture.TargetFps = FramesPerSecond;
-        _capture.OnEncodedFrame = (codec, flags, window, pts, width, height, data)
+        _capture.OnEncodedFrame = (codec, flags, window, pts, width, height, data) =>
         {
             _pictures.Add((int)width, (int)height, data.Length);
             _bridge.SendVideoFrame(codec, flags, window, pts, width, height, data);
