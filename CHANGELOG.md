@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## Admin program for the Mac · not released yet
+- 🇬🇧 New: a portable admin program for the Mac (macOS 14 or newer). Unzip it, open it, unlock it once with a file from the web interface. It shows the whole screen with sound, sends mouse, keyboard with accents and text from the clipboard, and opens files and command line once the other person has allowed each of them. Nobody can control the Mac through it. The web interface offers it under “Für dich”, never on the download page. So far it is only tested by machine.
+- 🇩🇪 Neu: ein portables Admin-Programm für den Mac (ab macOS 14). Entpacken, öffnen, einmal mit einer Datei aus der Web-Oberfläche freischalten. Es zeigt den ganzen Bildschirm mit Ton, überträgt Maus, Tastatur mit Akzenten und Text aus der Zwischenablage und öffnet Dateien und Befehlszeile, sobald die andere Person beides einzeln erlaubt hat. Niemand kann den Mac darüber steuern. Die Web-Oberfläche bietet es unter „Für dich“ an, nie auf der Download-Seite. Bisher ist es nur automatisch getestet.
+
 ## 1.4.0 and server 0.6.4 · December 2026
 - 🇬🇧 Files and command line are closed until the person at the other device allows each of them. While the question is open, mouse and keyboard from afar do nothing, so nobody can answer it for them. The permission can be taken back at any time. On Android the person picks one folder, and only that one can be seen. There the picture now has up to 60 pictures per second in the home network.
 - 🇩🇪 Dateien und Befehlszeile sind zu, bis die Person am anderen Gerät beides einzeln erlaubt. Solange die Frage offen ist, reagieren Maus und Tastatur von fern nicht, also kann niemand anders sie beantworten. Die Erlaubnis lässt sich jederzeit zurücknehmen. Auf Android wählt die Person einen Ordner aus, und nur der ist zu sehen. Dort hat das Bild im Heimnetz jetzt bis zu 60 Bilder pro Sekunde.

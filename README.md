@@ -53,6 +53,12 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - **Files and command line are always closed**
 - macOS asks once for the right to record the screen and to control. After the first start the program has to be allowed under **System Settings → Privacy & Security**
 
+**🍎 Admin program for the Mac** (`SelfRemote-Admin.app`, macOS 14 or newer) — new, tested only by machine so far
+- Unzip and open, **nothing is installed**. Unlocked once with a file from the web interface, like the portable one for Windows
+- The whole screen with sound, mouse, keyboard with accents and shared clipboard for text; **Command** acts as **Ctrl** on Windows and Linux
+- Files and command line only after the other person has allowed each of them. No microphone and no single windows yet
+- **Nobody can control this Mac through it** — it never offers a connection. Its key lies in `~/Library/Application Support/SelfRemote-Admin`, readable only for you
+
 **🐧 Help program for Linux** (AppImage, 64 bit) — new, tested only by machine so far
 - Same number and same questions as under Windows, with files, command line, sound and talking to each other
 - X11 and Wayland (tested with GNOME). After the download the file has to be marked as executable
@@ -84,7 +90,7 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 
 ```text
   Help program                                   Admin program
-  (Windows / Mac / Linux / Android)         (Windows / Android)
+  (Windows / Mac / Linux / Android)      (Windows / Mac / Android)
         │                                             │
         │   picture, sound, input, files (encrypted)  │
         ├─────────────────── direct ──────────────────┤
@@ -102,7 +108,7 @@ Cloudflare is needed to find each other by number. The session itself goes from 
 |---|---|
 | `apps/windows/Hilfe` | help program |
 | `apps/windows/Admin` | admin program for Windows |
-| `apps/macos` | help program for the Mac |
+| `apps/macos` | help program and admin program for the Mac |
 | `crates/selfremote-linux` | help program for Linux |
 | `apps/windows/native` | screen capture and video in C++ |
 | `crates/selfremote-core` | connection, encryption, permissions |
@@ -211,13 +217,13 @@ Found a vulnerability? Please write to info@selfcoder.de instead of opening a pu
 | Linux | Rust · iced · PipeWire · X11 |
 | Android | Kotlin · Jetpack Compose · JNI |
 | Service | Node.js 24 · SQLite in a container, or Cloudflare Workers · D1 · Durable Objects |
-| Builds | Docker · MinGW · Inno Setup on our own machine, only the Mac program on GitHub |
+| Builds | Docker · MinGW · Inno Setup on our own machine, only the Mac programs on GitHub |
 
 <a id="en-development"></a>
 
 ### 🛠️ Development
 
-Everything is built locally except the program for the Mac, which needs a Mac and is built on GitHub (`.github/workflows/build-macos.yml`). The server:
+Everything is built locally except the programs for the Mac, which need a Mac and are built on GitHub (`.github/workflows/build-macos.yml`). The server:
 
 ```bash
 docker build -f container/Dockerfile -t selfremote-server .
@@ -287,6 +293,12 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - **Dateien und Befehlszeile sind immer zu**
 - macOS fragt einmal nach dem Recht, den Bildschirm aufzunehmen und zu steuern. Nach dem ersten Start muss das Programm unter **Systemeinstellungen → Datenschutz & Sicherheit** erlaubt werden
 
+**🍎 Admin-Programm für den Mac** (`SelfRemote-Admin.app`, ab macOS 14) — neu, bisher nur automatisch getestet
+- Entpacken und öffnen, **nichts wird installiert**. Einmal freischalten mit einer Datei aus der Web-Oberfläche, wie beim portablen für Windows
+- Der ganze Bildschirm mit Ton, Maus, Tastatur mit Akzenten und gemeinsamer Zwischenablage für Text; **Command** wirkt unter Windows und Linux wie **Strg**
+- Dateien und Befehlszeile erst, wenn die andere Person beides einzeln erlaubt hat. Mikrofon und einzelne Fenster gibt es noch nicht
+- **Niemand kann diesen Mac darüber steuern** — es bietet nie eine Verbindung an. Sein Schlüssel liegt in `~/Library/Application Support/SelfRemote-Admin`, lesbar nur für dich
+
 **🐧 Hilfe-Programm für Linux** (AppImage, 64 Bit) — neu, bisher nur automatisch getestet
 - Gleiche Nummer und gleiche Fragen wie unter Windows, mit Dateien, Befehlszeile, Ton und Sprechen
 - X11 und Wayland (getestet mit GNOME). Nach dem Herunterladen muss die Datei als ausführbar markiert werden
@@ -318,7 +330,7 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 
 ```text
   Hilfe-Programm                                 Admin-Programm
-  (Windows / Mac / Linux / Android)         (Windows / Android)
+  (Windows / Mac / Linux / Android)      (Windows / Mac / Android)
         │                                             │
         │  Bild, Ton, Eingaben, Dateien (verschlüsselt)
         ├─────────────────── direkt ──────────────────┤
@@ -336,7 +348,7 @@ Cloudflare wird gebraucht, damit sich beide über die Nummer finden. Die Sitzung
 |---|---|
 | `apps/windows/Hilfe` | Hilfe-Programm |
 | `apps/windows/Admin` | Admin-Programm für Windows |
-| `apps/macos` | Hilfe-Programm für den Mac |
+| `apps/macos` | Hilfe-Programm und Admin-Programm für den Mac |
 | `crates/selfremote-linux` | Hilfe-Programm für Linux |
 | `apps/windows/native` | Bildschirmaufnahme und Video in C++ |
 | `crates/selfremote-core` | Verbindung, Verschlüsselung, Rechte |
@@ -445,13 +457,13 @@ Lücke gefunden? Bitte schreib an info@selfcoder.de, statt ein öffentliches Iss
 | Linux | Rust · iced · PipeWire · X11 |
 | Android | Kotlin · Jetpack Compose · JNI |
 | Dienst | Node.js 24 · SQLite im Container, oder Cloudflare Workers · D1 · Durable Objects |
-| Bauen | Docker · MinGW · Inno Setup auf dem eigenen Rechner, nur das Mac-Programm auf GitHub |
+| Bauen | Docker · MinGW · Inno Setup auf dem eigenen Rechner, nur die Mac-Programme auf GitHub |
 
 <a id="de-entwicklung"></a>
 
 ### 🛠️ Entwicklung
 
-Gebaut wird alles lokal, nur das Programm für den Mac braucht einen Mac und entsteht auf GitHub (`.github/workflows/build-macos.yml`). Der Server:
+Gebaut wird alles lokal, nur die Programme für den Mac brauchen einen Mac und entstehen auf GitHub (`.github/workflows/build-macos.yml`). Der Server:
 
 ```bash
 docker build -f container/Dockerfile -t selfremote-server .
