@@ -7,5 +7,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Admin/Client/TerminalScreen.cs" Link="TerminalScreen.cs" />
+    <Compile Include="../Admin/Shared/SessionLog.cs" Link="SessionLog.cs" />
   </ItemGroup>
 </Project>

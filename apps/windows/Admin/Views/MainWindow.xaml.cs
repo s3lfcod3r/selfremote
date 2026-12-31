@@ -2181,6 +2181,27 @@ public partial class MainWindow : Window
         }
     }
 
+    private void SaveLogBtn_Click(object sender, RoutedEventArgs e)
+    {
+        const string program = "admin-windows";
+        var dialog = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = SessionLog.Shared.FileName(program),
+            Filter = "Text|*.txt",
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            string version = typeof(AppVersion).Assembly.GetName().Version?.ToString(3) ?? "";
+            System.IO.File.WriteAllText(dialog.FileName, SessionLog.Shared.Text(program, version));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            System.Windows.MessageBox.Show(this, L10n.T("net.save_log_failed"), Title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void CopyDiagLogsBtn_Click(object sender, RoutedEventArgs e) => _state.CopyDiagnosticLogs();
     private void OpenLogDirBtn_Click(object sender, RoutedEventArgs e) => _state.RevealLogDirectoryInExplorer();
     private void ClearLogsBtn_Click(object sender, RoutedEventArgs e) => _state.ClearDiagnosticLogs();

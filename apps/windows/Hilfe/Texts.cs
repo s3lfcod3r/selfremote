@@ -20,6 +20,15 @@ internal static class Texts
         "Dieses Programm weiß nicht, zu wem es gehört. Lade es noch einmal von der Seite herunter, die dir die helfende Person genannt hat.",
         "This program does not know who it belongs to. Download it again from the page the person helping you told you about.");
 
+    public static string SaveLog => Pick("Protokoll speichern", "Save log");
+    public static string LogSaved(string name) => Pick(
+        $"Gespeichert auf dem Desktop: {name}. Du kannst die Datei deinem Helfer schicken. Bildschirminhalte, Passwörter und Dateinamen stehen nicht darin.",
+        $"Saved on the desktop: {name}. You can send the file to the person helping you. It contains no screen contents, passwords or file names.");
+    public static string LogFailed => Pick("Das Protokoll ließ sich nicht speichern.", "The log could not be saved.");
+    public static string Crashed => Pick(
+        "Das Programm ist auf einen Fehler gestoßen und wird beendet. Niemand hat mehr Zugriff. Soll ein Protokoll auf dem Desktop gespeichert werden, das du deinem Helfer schicken kannst?",
+        "The program ran into an error and will close. Nobody has access any more. Should a log be saved on the desktop that you can send to the person helping you?");
+
     public static string YourNumber => Pick("Deine Nummer", "Your number");
     public static string Trust => Pick(
         "Gib die Nummer nur jemandem, den du kennst und dem du vertraust.",

@@ -18,6 +18,7 @@ internal sealed class HelpController : IDisposable
     private HelpSession? _session;
     private bool _declined;
     private HelpTool _question;
+    private HelpScreen? _shown;
 
     public HelpController(HelpWindow window)
     {
@@ -48,7 +49,7 @@ internal sealed class HelpController : IDisposable
         _question = HelpTool.None;
         _running.Reset();
         _connecting.Restart();
-        _window.Render(new HelpScreen(HelpView.Connecting));
+        Show(new HelpScreen(HelpView.Connecting));
         try
         {
             _session = new HelpSession(_window.Dispatcher);
@@ -56,13 +57,15 @@ internal sealed class HelpController : IDisposable
         catch (Exception ex) when (ex is InvalidOperationException or DllNotFoundException or EntryPointNotFoundException)
         {
             _timer.Stop();
-            SelfRemoteLogger.Shared.Error("START", ex.ToString());
+            SessionLog.Shared.Problem(LogProblem.Core, ex);
             System.Windows.MessageBox.Show(Texts.StartFailed, Texts.ProgramName, MessageBoxButton.OK, MessageBoxImage.Error);
             _window.Close();
             return;
         }
         _timer.Start();
     }
+
+    public void CutOff() => _session?.CutOff();
 
     public void Dispose()
     {
@@ -78,13 +81,14 @@ internal sealed class HelpController : IDisposable
         switch (status.Phase)
         {
             case HelpPhase.Asking:
-                _window.Render(new HelpScreen(HelpView.Asking));
+                Show(new HelpScreen(HelpView.Asking));
                 break;
             case HelpPhase.Running:
                 if (!_running.IsRunning) _running.Start();
                 if (status.Question != _question && status.Question != HelpTool.None) session.OnQuestion();
                 _question = status.Question;
-                _window.Render(new HelpScreen(HelpView.Running, "", status.Control, status.FilesOpen, status.TerminalOpen,
+                session.ReportPictures();
+                Show(new HelpScreen(HelpView.Running, "", status.Control, status.FilesOpen, status.TerminalOpen,
                     TimeSpan.FromSeconds((int)_running.Elapsed.TotalSeconds), status.Interrupted, session.Voice.State,
                     status.FilesAllowed, status.TerminalAllowed, status.Question));
                 break;
@@ -92,9 +96,16 @@ internal sealed class HelpController : IDisposable
                 Finish();
                 break;
             default:
-                _window.Render(WaitingScreen(session, status.Network));
+                Show(WaitingScreen(session, status.Network));
                 break;
         }
+    }
+
+    private void Show(HelpScreen screen)
+    {
+        SessionNotes.Changed(_shown, screen);
+        _shown = screen;
+        _window.Render(screen);
     }
 
     private HelpScreen WaitingScreen(HelpSession session, HelpNetwork network)
@@ -121,6 +132,6 @@ internal sealed class HelpController : IDisposable
         _timer.Stop();
         _session?.DisposeLater();
         _session = null;
-        _window.Render(new HelpScreen(_declined ? HelpView.Declined : HelpView.Ended));
+        Show(new HelpScreen(_declined ? HelpView.Declined : HelpView.Ended));
     }
 }

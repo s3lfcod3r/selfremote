@@ -35,6 +35,8 @@ public static class Program
         if (args.Length == 2 && args[0] == "--pictures") return Pictures.WriteAll(app, args[1]);
 #endif
 
+        LogFile.OfferAfterCrash();
+        SessionLog.Shared.Note(LogWord.Start);
         WorkFolder.Create();
         try
         {
@@ -50,6 +52,7 @@ public static class Program
             var window = new HelpWindow();
 #endif
             using var controller = new HelpController(window);
+            LogFile.CutOff = controller.CutOff;
             window.Loaded += (_, _) => controller.Start();
             return app.Run(window);
         }

@@ -7,6 +7,7 @@ import {
 } from "./keys.js";
 import { spaced } from "./markup.js";
 import { isPage, loginPage, shell } from "./pages.js";
+import { log, SAVED, saveLog } from "./log.js";
 import { Session, SessionError } from "./session.js";
 import { MIN_PASSWORD, proofOf, seal, unseal } from "./vault.js";
 
@@ -131,12 +132,14 @@ async function connect(code, name = "") {
   if (!device) return;
   const mine = ++attempt;
   const isCurrent = () => mine === attempt;
+  log.note("search");
   set({ call: { phase: "search", name: name || spaced(code) } });
   try {
     const found = await findDevice(device, code);
     if (!isCurrent()) return;
+    if (!found) log.note("not found");
     if (!found) return set({ typed: code, call: { phase: "missing" } });
-    const next = new Session({ device, code, target: found.endpoint_id, name: name || found.device_name || spaced(code), toast });
+    const next = new Session({ device, code, target: found.endpoint_id, name: name || found.device_name || spaced(code), toast, saveLog: ACTIONS.log });
     session = next;
     next.onAsk = () => isCurrent() && set({ call: { phase: "ask" } });
     next.onEnd = ended;
@@ -149,6 +152,8 @@ async function connect(code, name = "") {
     if (!isCurrent()) return;
     session = null;
     const reason = error instanceof SessionError ? error.message : "no-answer";
+    log.note(reason);
+    if (!(error instanceof SessionError)) log.crash(error);
     failed(...(FAILURES[reason] ?? FAILURES["no-answer"]));
   }
 }
@@ -187,6 +192,10 @@ const ACTIONS = {
   },
   dialog: openDialog,
   close: () => set({ dialog: null }),
+  log() {
+    saveLog(state.server?.version);
+    toast(SAVED);
+  },
   guide: (guide) => set({ guide }),
   days: (days) => setDialog({ days: Number(days) }),
   setup: () => setLogin({ setup: !state.login.setup, error: "", keyFile: null }),
@@ -366,6 +375,8 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && state.dialog && !session?.isOpen) ACTIONS.close();
 });
 window.addEventListener("pagehide", () => session?.end("closed"));
+window.addEventListener("error", ({ error, lineno }) => log.crash(error, lineno));
+window.addEventListener("unhandledrejection", ({ reason }) => log.crash(reason));
 
 setInterval(() => {
   if (state.server && !session?.isOpen && !document.hidden) refresh();

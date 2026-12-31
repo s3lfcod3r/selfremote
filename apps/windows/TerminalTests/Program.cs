@@ -1,5 +1,6 @@
 using System.Text;
 using SelfRemote.Client;
+using SelfRemote.Shared;
 
 int failed = 0;
 
@@ -69,5 +70,30 @@ for (int i = 0; i < 200_000; i++)
 }
 Check("random output", true, fuzz.CursorX < fuzz.Cols && fuzz.CursorY < fuzz.Rows);
 
-Console.WriteLine(failed == 0 ? "All terminal checks passed." : $"{failed} terminal checks failed.");
+// The log file: whatever is thrown at it, nothing private may come out.
+var clock = new DateTime(2026, 12, 31, 17, 0, 0);
+var log = new SessionLog(() => clock);
+string[] secrets = { "482719356", "remote.example.net", "192.0.2.17", @"C:\Users\Erika\Steuer.pdf", "Erika", "Online-Banking" };
+foreach (string secret in secrets)
+{
+    clock = clock.AddSeconds(10);
+    log.Problem(KnownProblems.From("CAPTURE", $"encoder_create failed {secret}"), new InvalidOperationException(secret));
+    try { throw new InvalidOperationException(secret, new FileNotFoundException(secret, secret)); }
+    catch (Exception ex) { log.Crash(ex); }
+}
+log.Note(LogWord.WayHomeNetwork, (LogNumber.Rtt, 5));
+log.Note(LogWord.Ended, (LogNumber.Seconds, 75));
+string text = log.Text("help-windows", "1.4.0");
+foreach (string secret in secrets) Check($"log without {secret}", false, text.Contains(secret, StringComparison.OrdinalIgnoreCase));
+Check("log names words and numbers", true, text.Contains("17:01:00.000 way home network rtt=5") && text.Contains("ended seconds=75"));
+Check("log names the kind of a problem", true, text.Contains("problem encoder kind=InvalidOperationException code=-2146233079"));
+Check("log follows a cause", true, text.Contains("because kind=FileNotFoundException"));
+Check("log file name", "SelfRemote-Protokoll-help-windows-2026-12-31-1701.txt", log.FileName("help-windows"));
+int before = text.Split('\n').Length;
+log.Problem(LogProblem.Input); log.Problem(LogProblem.Input);
+Check("the same problem at once counts once", before + 1, log.Text("help-windows", "1.4.0").Split('\n').Length);
+for (int i = 0; i < 3000; i++) log.Note(LogWord.Congested);
+Check("log keeps the last 2000 lines", true, log.Text("x", "1").Split('\n').Length is > 2000 and < 2015);
+
+Console.WriteLine(failed == 0 ? "All checks passed." : $"{failed} checks failed.");
 return failed;

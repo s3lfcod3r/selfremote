@@ -451,6 +451,13 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
             pw.RefreshLocalizedUi();
     }
 
+    private static void NoteWay(StreamNetworkTier tier, uint rttMs) => SessionLog.Shared.Note(tier switch
+    {
+        StreamNetworkTier.Lan => LogWord.WayHomeNetwork,
+        StreamNetworkTier.WanDirect => LogWord.WayDirect,
+        _ => LogWord.WayServer
+    }, (LogNumber.Rtt, rttMs));
+
     private void SetupCallbacks()
     {
         // Warm up one-time HEVC decoder capability probe in background so `connected to host` has zero stall.
@@ -496,6 +503,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
 
                 if (msg.StartsWith("connected to host:", StringComparison.OrdinalIgnoreCase))
                 {
+                    SessionLog.Shared.Note(LogWord.Connected);
                     string rawName = msg["connected to host:".Length..]
                         .Split(" (", StringSplitOptions.None)[0]
                         .Trim();
@@ -574,6 +582,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                 }
                 else if (msg.Contains("disconnected", StringComparison.OrdinalIgnoreCase))
                 {
+                    SessionLog.Shared.Note(LogWord.Disconnected);
                     ConnectingStartedAtUtc = null;
                     _lastLinkTier = null;
                     _lastLinkRttMs = 0;
@@ -626,6 +635,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                         var tier = StreamNetworkTierExtensions.Parse(evt.LinkMode);
                         uint rtt = evt.RttMs ?? 0;
                         _lastTransport = evt.LinkTransport;
+                        if (_lastLinkTier != tier) NoteWay(tier, rtt);
                         _lastLinkTier = tier;
                         _lastLinkRttMs = rtt;
                         if (!string.IsNullOrWhiteSpace(evt.PeerOs))

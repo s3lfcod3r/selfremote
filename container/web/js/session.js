@@ -4,6 +4,7 @@ import { tell } from "./api.js";
 import { FilesPanel } from "./files-panel.js";
 import { RemoteInput } from "./input.js";
 import { answerTimes, currentFps, detourText, isSilent, isUnsteady } from "./line.js";
+import { log } from "./log.js";
 import { html, icon } from "./markup.js";
 import { probeHevcWebCodecsSupport, RemoteAudioPlayer, WindowVideoDecoder } from "./media.js";
 import { isPicture, takePicture } from "./pictures.js";
@@ -19,6 +20,7 @@ const MAX_FPS = 60;
 const ANSWER_MS = 25_000; // until the other computer reacts at all
 const REPORT_MS = 30_000;
 const STATE_MS = 2_000;
+const PICTURE_LOG_S = 5;
 const RESUME_MS = 120_000; // the other computer waits just as long
 const RETRY_MS = [500, 1000, 2000, 4000];
 const MAX_CLIPBOARD_LEN = 1024 * 1024;
@@ -70,6 +72,7 @@ export class Session {
       onStatus: (status) => {
         if (status !== "awaiting-consent" || this.isOpen) return;
         clearTimeout(this.#answerTimer);
+        log.note("asked");
         this.onAsk();
       },
       onDisconnected: (detail) => {
@@ -126,6 +129,7 @@ export class Session {
   /** The line broke. The other computer lets this device back in for a short time without asking again. */
   async #resume() {
     const lostAt = Date.now();
+    log.note("waiting again");
     this.#showWaiting("Verbindung unterbrochen, wird wiederhergestellt");
     this.#showLink(null);
     this.input.releaseAll();
@@ -166,6 +170,7 @@ export class Session {
     });
   }
   #startAgain() {
+    log.note("back again");
     this.windows.closeMenus();
     this.windows.start();
     this.#send({ type: "audio_control", enabled: this.#hasSound, mute_host: false });
@@ -179,6 +184,7 @@ export class Session {
   /** Shows the other computer inside `box`. */
   open(box) {
     this.isOpen = true;
+    log.note("connected");
     this.#startedAt = Date.now();
     this.#box = box;
     const { name } = this.#options;
@@ -189,7 +195,7 @@ export class Session {
       <div class="sb"><div class="vp"><canvas class="screen" tabindex="-1" aria-label="Bildschirm von ${name}"></canvas><textarea class="keys" aria-label="Eingabe für ${name}" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
       <svg class="zeiger nur-touch" viewBox="0 0 24 24" aria-hidden="true" hidden><path class="pfeil" d="M1 1v17l4.4-4 3 6.6 3-1.4-3-6.4H14.5Z"/><path class="strich" d="M-4 -9h8M-4 9h8M0-9V9"/></svg>
       <div class="leer"><i class="spin"></i><span>Warte auf das Bild</span></div><div class="menu" hidden></div><div class="menu fenster" hidden></div></div><div class="teiler" role="separator" aria-orientation="vertical" aria-label="Breite der Befehlszeile" tabindex="0" hidden></div><div class="term" hidden></div><section class="dateien" aria-label="Dateien" hidden></section></div><div class="leiste nur-touch" role="toolbar" aria-label="Sondertasten" hidden></div>
-      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span data-detour></span><span data-voice role="status"></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span></div></div>`);
+      <div class="stat"><span class="row"><i class="dot warn"></i><span data-link>Verbindung wird aufgebaut</span></span><span data-detour></span><span data-voice role="status"></span><span class="num" data-time>00:00</span><span class="num weg" data-fps></span><span class="num weg" data-size></span><span class="num weg" data-rtt></span><span class="grow"></span><button class="link" data-s="log">Protokoll speichern</button></div></div>`);
     // Everything of the session, also while it is in a window of its own.
     box = this.#box = box.querySelector(".ses");
     const canvas = box.querySelector("canvas");
@@ -252,6 +258,7 @@ export class Session {
       () => this.#send({ type: "request_keyframe", window_id: this.#window }),
       () => {
         this.#hevc = false;
+        log.note("hevc not possible");
         this.#sendQuality();
       });
     this.#sendQuality();
@@ -278,13 +285,17 @@ export class Session {
       this.voice.setOther(event.voice);
     }
     if (event.type === "voice") this.voice.play(event.data_b64);
-    if (event.type === "start_session_resp" && !event.ok) this.#options.toast("Der andere Computer zeigt kein Bild");
+    if (event.type === "start_session_resp" && !event.ok) {
+      log.note("no picture");
+      this.#options.toast("Der andere Computer zeigt kein Bild");
+    }
   }
   /** Older help programs always say yes. */
   #showControl(isAllowed) {
     const hint = this.#box.querySelector(".nur-sehen");
     if (hint.hidden === isAllowed) return;
     hint.hidden = isAllowed;
+    log.note(isAllowed ? "control on" : "control off");
     hint.textContent = isAllowed ? "" : watchOnlyText(this.#host.os);
   }
   #showVoice() {
@@ -299,8 +310,19 @@ export class Session {
   }
 
   get #fps() { return currentFps(this.#decoder?.fps ?? 0, this.#decoder?.lastOutputAt ?? 0, performance.now()); }
+  #way = "";
+  #wasQuiet = false;
+  #noteLink(link) {
+    const way = !LINKS[link?.mode] ? "way none" : link.mode === "relay" ? "way server" : "way direct";
+    const now = way + (way === "way server" ? link.diagReason ?? "" : "");
+    if (now === this.#way) return;
+    this.#way = now;
+    log.note(way, { rtt: link?.rttMs });
+    if (way === "way server" && link.diagReason) log.note(link.diagReason);
+  }
   #showLink(link) {
     this.#link = link;
+    this.#noteLink(link);
     this.#times = answerTimes(this.#times, link?.rttMs, this.#fps);
     if (!this.isOpen) return;
     this.#showState();
@@ -308,6 +330,8 @@ export class Session {
   #showState() {
     const link = this.#link;
     const isQuiet = isSilent(this.#client?.answerAt ?? 0, this.#decoder?.lastOutputAt ?? 0, performance.now());
+    if (isQuiet !== this.#wasQuiet) log.note(isQuiet ? "answer missing" : "answer back");
+    this.#wasQuiet = isQuiet;
     const isShaky = isQuiet || isUnsteady(this.#times);
     this.#box.querySelector("[data-link]").textContent = !LINKS[link?.mode] ? "Verbindung wird aufgebaut"
       : isQuiet ? "Gerät antwortet gerade nicht, Bild steht" : LINKS[link.mode] + (isShaky ? ", Leitung schwankt" : "");
@@ -321,6 +345,7 @@ export class Session {
     const canvas = this.#box.querySelector("canvas");
     const put = (name, text) => (this.#box.querySelector(`[data-${name}]`).textContent = text);
     put("time", `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`);
+    if (seconds % PICTURE_LOG_S === 0 && this.#fps) log.note("picture", { fps: this.#fps, width: canvas.width, height: canvas.height, rtt: this.#link?.rttMs });
     put("fps", `${Math.round(this.#fps)} Bilder/s`);
     this.#showState();
     put("size", this.#box.querySelector(".leer").hidden ? `${canvas.width} × ${canvas.height}` : "");
@@ -337,6 +362,7 @@ export class Session {
     const find = (selector) => this.#box.querySelector(selector);
     switch (button.dataset.s) {
       case "end": return this.end("ended");
+      case "log": return this.#options.saveLog();
       case "sound":
         this.#hasSound = !this.#hasSound;
         this.#sound.setEnabled(this.#hasSound);
@@ -426,6 +452,7 @@ export class Session {
   end(reason) {
     if (this.#isOver) return;
     this.#isOver = true;
+    log.note(reason, { seconds: this.isOpen ? (Date.now() - this.#startedAt) / 1000 : 0 });
     clearTimeout(this.#answerTimer);
     if (this.isOpen) this.#report(true);
     this.#own?.close();

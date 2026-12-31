@@ -21,7 +21,7 @@ Cloudflare sees your internet address, as with any website. The service keeps no
 
 **What stays on your computer**
 
-- No settings and no log. Received files are deleted from the temporary folder when the program closes.
+- No settings. A log with times, error kinds and picture rates is kept in memory only. It becomes a file when you choose “Save log”, and it is never sent by itself. It holds no screen contents, typed text, passwords, numbers, addresses or names. Only on Android it is also kept inside the app after a crash, until you save it. It names the model of the device and its Android version. Received files are deleted from the temporary folder when the program closes.
 - The unpacked program parts stay in the folder `.net\SelfRemote-Hilfe` inside your temporary folder. You can delete them.
 
 **The help app for Android**
@@ -50,7 +50,7 @@ Cloudflare sieht dabei deine Internetadresse, wie bei jeder Webseite. Der Dienst
 
 **Was auf deinem Computer bleibt**
 
-- Keine Einstellungen und kein Protokoll. Empfangene Dateien im temporären Ordner werden beim Schließen gelöscht.
+- Keine Einstellungen. Ein Protokoll mit Uhrzeiten, Fehlerarten und Bildraten steht nur im Arbeitsspeicher. Zur Datei wird es erst, wenn du „Protokoll speichern“ wählst, und von selbst verschickt wird es nie. Bildschirminhalte, getippter Text, Passwörter, Nummern, Adressen und Namen stehen nicht darin. Nur auf Android bleibt es nach einem Absturz auch in der App liegen, bis du es speicherst. Es nennt das Modell des Geräts und die Android-Version. Empfangene Dateien im temporären Ordner werden beim Schließen gelöscht.
 - Die entpackten Programmteile bleiben im temporären Ordner unter `.net\SelfRemote-Hilfe`. Du kannst sie löschen.
 
 **Die Hilfe-App für Android**

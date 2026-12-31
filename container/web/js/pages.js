@@ -123,6 +123,7 @@ const PAGES = {
     <div class="li">${icon(backup ? "ok" : "warn", backup ? "ok" : "no")}<span class="grow">Sicherung<small>${backup ? "Du hast die Datei gespeichert" : "Noch nicht gespeichert. Ohne sie kannst du ein vergessenes Passwort nicht ersetzen"}</small></span>${!backup && html`<button class="btn" data-a="dialog:backup">Speichern</button>`}</div></div>
     ${section("Aussehen")}<div class="seg in" role="group" aria-label="Farben">${THEMES.map(([id, name]) => html`<button data-a="theme:${id}" aria-pressed="${String(id === theme)}">${name}</button>`)}</div>
     ${section("Über SelfRemote")}<div class="list"><div class="li"><span class="grow">Version ${version}<small>Kostenlos und ohne Werbung</small></span><a class="btn" href="https://ko-fi.com/s3lfcod3r" target="_blank" rel="noopener noreferrer">${icon("cup")}Kaffee ausgeben</a></div>
+    <div class="li"><span class="grow">Protokoll<small>Wenn etwas nicht klappt: Datei speichern und verschicken. Bildschirminhalte, Passwörter und Namen stehen nicht darin</small></span><button class="btn" data-a="log">Protokoll speichern</button></div>
     <div class="li"><span class="grow">Abmelden<small>An diesem Gerät</small></span><button class="btn" data-a="logout">Abmelden</button></div></div>`;
   },
 };

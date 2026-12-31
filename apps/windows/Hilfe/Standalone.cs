@@ -5,15 +5,21 @@ using System.Runtime.InteropServices;
 
 namespace SelfRemote.Shared
 {
-    /// Same calls as the main app, but no log file. Messages may contain window titles.
+    /// Same calls as the main app, but messages may contain window titles. Only the kind of a problem is kept.
     public sealed class SelfRemoteLogger
     {
         public static SelfRemoteLogger Shared { get; } = new();
 
         public void Debug(string category, string message) => Write(category, message);
         public void Info(string category, string message) => Write(category, message);
-        public void Warn(string category, string message) => Write(category, message);
-        public void Error(string category, string message) => Write(category, message);
+        public void Warn(string category, string message) => Problem(category, message);
+        public void Error(string category, string message) => Problem(category, message);
+
+        private static void Problem(string category, string message)
+        {
+            SessionLog.Shared.Problem(KnownProblems.From(category, message));
+            Write(category, message);
+        }
 
         private static void Write(string category, string message)
             => System.Diagnostics.Debug.WriteLine($"[{category}] {message}");

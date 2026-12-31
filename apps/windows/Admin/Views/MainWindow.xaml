@@ -1385,7 +1385,8 @@
                     <!-- Diagnostic Log Toolbar -->
                     <DockPanel Grid.Row="2" Margin="0,0,0,8" LastChildFill="True">
                         <WrapPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,-6,-4">
-                            <Button Content="{DynamicResource L_net_copy_report}" Padding="11,5" FontSize="11.5" Margin="0,0,6,4" Style="{StaticResource PrimaryButtonStyle}" Click="CopyDiagLogsBtn_Click" />
+                            <Button Content="{DynamicResource L_net_save_log}" ToolTip="{DynamicResource L_net_save_log_hint}" Padding="11,5" FontSize="11.5" Margin="0,0,6,4" Style="{StaticResource PrimaryButtonStyle}" Click="SaveLogBtn_Click" />
+                            <Button Content="{DynamicResource L_net_copy_report}" Padding="11,5" FontSize="11.5" Margin="0,0,6,4" Style="{StaticResource SecondaryButtonStyle}" Click="CopyDiagLogsBtn_Click" />
                             <Button Content="{DynamicResource L_net_open_log_dir}" Padding="11,5" FontSize="11.5" Margin="0,0,6,4" Style="{StaticResource SecondaryButtonStyle}" Click="OpenLogDirBtn_Click" />
                             <Button Content="{DynamicResource L_btn_clear}" Padding="11,5" FontSize="11.5" Margin="0,0,6,4" Style="{StaticResource SecondaryButtonStyle}" Click="ClearLogsBtn_Click" />
                         </WrapPanel>

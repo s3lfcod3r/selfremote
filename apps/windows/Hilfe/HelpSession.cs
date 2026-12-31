@@ -53,6 +53,8 @@ internal sealed class HelpSession : IDisposable
     private readonly object _heldLock = new();
     private readonly Dictionary<uint, ControlEventMessage> _heldKeys = new();
     private readonly Dictionary<uint, ControlEventMessage> _heldButtons = new();
+    private readonly PictureCounter _pictures = new();
+    private StreamNetworkTier? _way;
     private bool _stopped;
 
     public VoiceCall Voice { get; }
@@ -101,6 +103,9 @@ internal sealed class HelpSession : IDisposable
     /// The core lets nothing through while a question is open, so a held key would stay down.
     public void OnQuestion() => ReleaseHeldInput();
 
+    /// After a crash, from any thread: only cuts the line, everything else goes with the program.
+    public void CutOff() => _bridge.StopHost();
+
     /// Ends the session at once and makes the number worthless.
     public void Stop()
     {
@@ -144,7 +149,10 @@ internal sealed class HelpSession : IDisposable
         _capture.DynamicResolutionEnabled = true;
         _capture.TargetFps = FramesPerSecond;
         _capture.OnEncodedFrame = (codec, flags, window, pts, width, height, data)
-            => _bridge.SendVideoFrame(codec, flags, window, pts, width, height, data);
+        {
+            _pictures.Add((int)width, (int)height, data.Length);
+            _bridge.SendVideoFrame(codec, flags, window, pts, width, height, data);
+        };
         _capture.OnEncodedAudio = (codec, flags, channels, rate, pts, data)
             => _bridge.SendAudioFrame(codec, flags, channels, rate, pts, data);
         _capture.OnTopologyChanged = items => _bridge.SendWindowTopology(items);
@@ -212,17 +220,27 @@ internal sealed class HelpSession : IDisposable
                 {
                     _capture.NetworkTier = StreamNetworkTierExtensions.Parse(message.LinkMode);
                     _capture.LinkRttMs = message.RttMs ?? 0;
+                    NoteWay(_capture.NetworkTier);
                 });
                 break;
             case "relay_budget":
                 var budget = RelayStreamBudget.FromEvent(message);
-                OnUi(() => _capture.RelayBudget = budget);
+                OnUi(() =>
+                {
+                    if (budget?.MaxBitrateKbps != _capture.RelayBudget?.MaxBitrateKbps)
+                        SessionLog.Shared.Note(LogWord.Budget, (LogNumber.Limit, budget?.MaxBitrateKbps ?? 0));
+                    _capture.RelayBudget = budget;
+                });
                 break;
             case "stream_quality":
                 OnUi(() => _capture.ClientQuality = QualityFrom(message));
                 break;
             case "congestion_hint":
-                OnUi(() => _capture.HandleCongestion(message.WindowId ?? 0));
+                OnUi(() =>
+                {
+                    SessionLog.Shared.Note(LogWord.Congested);
+                    _capture.HandleCongestion(message.WindowId ?? 0);
+                });
                 break;
             case "list_apps_req":
                 OnUi(() => SendAppList(message.IncludeInstalled ?? false));
@@ -265,6 +283,20 @@ internal sealed class HelpSession : IDisposable
                 _input.HandleControlEvent(message);
                 break;
         }
+    }
+
+    public void ReportPictures() => _pictures.Report(SessionLog.Shared, _capture.LinkRttMs);
+
+    private void NoteWay(StreamNetworkTier way)
+    {
+        if (_way == way) return;
+        _way = way;
+        SessionLog.Shared.Note(way switch
+        {
+            StreamNetworkTier.Lan => LogWord.WayHomeNetwork,
+            StreamNetworkTier.WanDirect => LogWord.WayDirect,
+            _ => LogWord.WayServer
+        }, (LogNumber.Rtt, _capture.LinkRttMs));
     }
 
     private void StartStream(string app, uint window)
@@ -315,7 +347,7 @@ internal sealed class HelpSession : IDisposable
             }
             catch (Exception ex)
             {
-                SelfRemoteLogger.Shared.Error("HOST", $"app list: {ex}");
+                SessionLog.Shared.Problem(LogProblem.Windows, ex);
             }
         });
     }

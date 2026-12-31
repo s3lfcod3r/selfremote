@@ -116,6 +116,7 @@ public partial class SelfRemoteApplication : System.Windows.Application
         // Attach after MainWindow is visible so a startup exception never leaves a headless background process.
         DispatcherUnhandledException += (_, exArgs) =>
         {
+            SessionLog.Shared.Crash(exArgs.Exception);
             SelfRemoteLogger.Shared.Error("CRASH", $"Unhandled UI exception: {exArgs.Exception}");
             exArgs.Handled = true;
         };

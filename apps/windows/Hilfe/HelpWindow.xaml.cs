@@ -75,6 +75,8 @@ public partial class HelpWindow : Window
         Show(ReadyPanel, screen.View is HelpView.Ready or HelpView.Connecting);
         Show(AskPanel, screen.View == HelpView.Asking);
         Show(MessagePanel, screen.View is HelpView.Ended or HelpView.Declined or HelpView.Offline or HelpView.Refused);
+        Show(LogPanel, screen.View != HelpView.Asking);
+        if (before != screen.View) LogText.Text = LiveLogText.Text = "";
         Frame.SetResourceReference(BorderBrushProperty, live ? "AccentBrush" : "ControlBorder");
 
         if (live) KeepCorner(() => RenderLive(screen));
@@ -271,6 +273,9 @@ public partial class HelpWindow : Window
             SelfRemoteLogger.Shared.Warn("COFFEE", ex.Message);
         }
     }
+
+    private void OnSaveLog(object sender, RoutedEventArgs e)
+        => KeepCorner(() => LogText.Text = LiveLogText.Text = "\n" + (LogFile.Save() is { } name ? Texts.LogSaved(name) : Texts.LogFailed));
 
     private void OnRestart(object sender, RoutedEventArgs e) => RestartRequested?.Invoke();
     // Not Click: screen readers switch without one.

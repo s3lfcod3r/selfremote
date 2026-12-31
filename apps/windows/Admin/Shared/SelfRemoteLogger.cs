@@ -74,10 +74,17 @@ public sealed class SelfRemoteLogger
     public void Warn(string category, string message) => Log(SelfRemoteLogLevel.Warn, category, message);
     public void Error(string category, string message) => Log(SelfRemoteLogLevel.Error, category, message);
 
+    /// The file a person can send only learns the kind of a problem. The messages here may hold names and paths.
+    private static void KeepKind(SelfRemoteLogLevel level, string category, string message)
+    {
+        if (level >= SelfRemoteLogLevel.Warn) SessionLog.Shared.Problem(KnownProblems.From(category, message));
+    }
+
     public void Log(SelfRemoteLogLevel level, string category, string message)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         var trimmed = message.Trim();
+        KeepKind(level, category, trimmed);
 
         SelfRemoteLogEntry entry;
         Action<SelfRemoteLogEntry>? cb;

@@ -1007,6 +1007,9 @@ public static class L10n
         ["net.use_public"] = "Use Public Servers",
         ["net.save_btn"] = "Save Network Config",
         ["net.logs_title"] = "Real-Time Diagnostic Logs",
+        ["net.save_log"] = "Save log",
+        ["net.save_log_hint"] = "A file to send, without screen contents, passwords and names",
+        ["net.save_log_failed"] = "The log could not be saved.",
         ["net.copy_report"] = "Copy Report",
         ["net.open_log_dir"] = "Open Log Folder",
         // Log Levels

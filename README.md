@@ -45,7 +45,7 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - Shows a **number for exactly one session** — afterwards it is worthless
 - The person chooses **View and control** or **View only**, can take control back and can **end** the session at any time
 - **Talk to each other**: everybody switches on only their own microphone, both are off at first
-- Leaves **no settings and no log** on the computer
+- Leaves **no settings** on the computer, and a **log only if you save it** yourself, without private contents
 - **Cannot control anybody** — that part is not built in
 
 **📺 Help app for Android** (phone, tablet, TV box)
@@ -265,7 +265,7 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - Zeigt eine **Nummer für genau eine Sitzung** — danach ist sie wertlos
 - Die Person wählt **Sehen und steuern** oder **Nur zusehen**, kann die Steuerung zurücknehmen und die Sitzung jederzeit **beenden**
 - **Miteinander sprechen**: Jeder schaltet nur sein eigenes Mikrofon ein, beide sind anfangs aus
-- Hinterlässt **keine Einstellungen und kein Protokoll** auf dem Computer
+- Hinterlässt **keine Einstellungen** auf dem Computer und ein **Protokoll nur, wenn du es selbst speicherst**, ohne private Inhalte
 - **Kann niemanden steuern** — dieser Teil ist nicht eingebaut
 
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)

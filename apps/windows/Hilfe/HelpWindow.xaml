@@ -117,6 +117,10 @@
                             <Hyperlink Click="OnCoffee" Foreground="{DynamicResource AccentText}"><Run Text="{x:Static t:Texts.Coffee}" /></Hyperlink>
                         </TextBlock>
                     </StackPanel>
+
+                    <TextBlock x:Name="LogPanel" Margin="0,18,0,0" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource TextSecondary}">
+                        <Hyperlink Click="OnSaveLog" Foreground="{DynamicResource AccentText}"><Run Text="{x:Static t:Texts.SaveLog}" /></Hyperlink><Run x:Name="LogText" />
+                    </TextBlock>
                 </StackPanel>
             </StackPanel>
 
@@ -174,6 +178,9 @@
                                 <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
                                 <TextBlock x:Name="TerminalText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </DockPanel>
+                            <TextBlock x:Name="LiveLogPanel" Margin="0,16,0,0" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource TextSecondary}">
+                                <Hyperlink Click="OnSaveLog" Foreground="{DynamicResource AccentText}"><Run Text="{x:Static t:Texts.SaveLog}" /></Hyperlink><Run x:Name="LiveLogText" />
+                            </TextBlock>
                         </StackPanel>
                     </StackPanel>
                 </Border>

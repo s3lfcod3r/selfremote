@@ -44,7 +44,7 @@
   <ItemGroup>
     <Compile Include="$(Main)Host\*.cs" Exclude="$(Main)Host\NotificationBadgeMonitor.cs" LinkBase="Host" />
     <Compile Include="$(Main)Shared\SelfRemoteBridge.cs;$(Main)Shared\SelfRemoteNativeMethods.cs;$(Main)Shared\SelfRemoteModels.cs" LinkBase="Shared" />
-    <Compile Include="$(Main)Shared\AppNames.cs;$(Main)Shared\ClipboardSyncManager.cs;$(Main)Shared\IconCompositor.cs;$(Main)Shared\KeyCodeMapper.cs" LinkBase="Shared" />
+    <Compile Include="$(Main)Shared\AppNames.cs;$(Main)Shared\ClipboardSyncManager.cs;$(Main)Shared\IconCompositor.cs;$(Main)Shared\KeyCodeMapper.cs;$(Main)Shared\SessionLog.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\PowerAssertion.cs;$(Main)Shared\ThemeManager.cs;$(Main)Shared\Win32Interop.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\Localization.cs;$(Main)Shared\L10n\*.cs" LinkBase="Shared" />
     <Page Include="$(Main)Views\PaletteDark.xaml" Link="Views\PaletteDark.xaml" />
