@@ -776,6 +776,11 @@ struct SelfRemoteWinEncoder {
     bool forceNextKeyframe = true;
     bool emittedFirstFrame = false;
     int32_t pendingAsyncOutputs = 0;
+    int32_t acceptedInputs = 0; // METransformNeedInput events that no picture has used yet
+    int32_t outputWaitMs = 15;
+    uint64_t timeOffsetUs = 0;
+    bool canOverlap = false; // a tested unit that may get the next picture before the last one is done
+    uint64_t lastTimestampUs = 0; // of the picture that came back last
 
     std::vector<uint8_t> cachedVps;
     std::vector<uint8_t> cachedSps;
@@ -1135,7 +1140,8 @@ void extract_encoder_sequence_header(SelfRemoteWinEncoder *enc, uint8_t targetCo
 bool try_init_encoder_mft(
     SelfRemoteWinEncoder *enc,
     uint8_t targetCodec,
-    bool hardwareOnly
+    bool hardwareOnly,
+    UINT32 firstIndex = 0
 ) {
     MFT_REGISTER_TYPE_INFO outInfo = {};
     outInfo.guidMajorType = MFMediaType_Video;
@@ -1160,7 +1166,7 @@ bool try_init_encoder_mft(
     }
 
     bool ok = false;
-    for (UINT32 i = 0; i < count && !ok; ++i) {
+    for (UINT32 i = firstIndex; i < count && !ok; ++i) {
         ComPtr<IMFTransform> mft;
         if (FAILED(activates[i]->ActivateObject(IID_PPV_ARGS(&mft))) || !mft) {
             continue;
@@ -1710,6 +1716,70 @@ SELFREMOTE_MEDIA_API int32_t selfremote_media_startup(void) {
     return SUCCEEDED(g_mfInitHr) ? 0 : -1;
 }
 
+// Above this rate the processor alone cannot keep up on many laptops, so the video unit of the graphics card is asked first.
+constexpr int32_t kHardwareFirstAboveFps = 30;
+constexpr int kTrialPictures = 4;
+constexpr UINT32 kMaxHardwareEncoders = 4;
+constexpr int kMaxFailedTrials = 2;
+
+static void reset_encoder_transform(SelfRemoteWinEncoder *enc) {
+    enc->mft.Reset();
+    enc->codecApi.Reset();
+    enc->eventGen.Reset();
+    enc->isAsync = false;
+    enc->isHardware = false;
+    enc->forceNextKeyframe = true;
+    enc->emittedFirstFrame = false;
+    enc->pendingAsyncOutputs = 0;
+    enc->acceptedInputs = 0;
+    enc->outputWaitMs = 15;
+    enc->timeOffsetUs = 0;
+    enc->canOverlap = false;
+    enc->lastTimestampUs = 0;
+    enc->cachedVps.clear();
+    enc->cachedSps.clear();
+    enc->cachedPps.clear();
+}
+
+// Every picture has to come back from the same call. A unit that holds pictures back would delay the whole session.
+static bool returns_every_picture_at_once(SelfRemoteWinEncoder *enc) {
+    const int32_t stride = enc->srcWidth * 4;
+    // The pictures have to differ, because an encoder may leave out one that shows nothing new.
+    std::vector<uint8_t> picture(static_cast<size_t>(stride) * enc->srcHeight);
+    std::vector<uint8_t> packet(picture.size() + 65536);
+    const uint64_t intervalUs = 1000000ull / static_cast<uint64_t>(enc->fps);
+    bool hasExactTimes = true; // Overlapping pictures are told apart by their time.
+    enc->outputWaitMs = 250; // The unit may have to wake up first.
+    for (int i = 0; i < kTrialPictures; ++i) {
+        for (int32_t y = 0; y < enc->srcHeight; ++y) {
+            std::memset(picture.data() + static_cast<size_t>(y) * stride, ((y / 32 + i) * 40) & 0xFF, static_cast<size_t>(stride));
+        }
+        uint8_t isKey = 0;
+        if (selfremote_encoder_encode_bgra(enc, picture.data(), stride, intervalUs * i, packet.data(),
+                                           static_cast<int32_t>(packet.size()), &isKey) <= 0) {
+            return false;
+        }
+        hasExactTimes = hasExactTimes && enc->lastTimestampUs == intervalUs * i;
+    }
+    enc->outputWaitMs = 40;
+    enc->timeOffsetUs = intervalUs * kTrialPictures;
+    enc->canOverlap = enc->isAsync && enc->eventGen && hasExactTimes;
+    enc->forceNextKeyframe = true;
+    return true;
+}
+
+static bool try_init_hardware_first(SelfRemoteWinEncoder *enc, uint8_t codec) {
+    static std::atomic<int> failedTrials{0};
+    if (enc->fps <= kHardwareFirstAboveFps || failedTrials.load() >= kMaxFailedTrials) return false;
+    for (UINT32 i = 0; i < kMaxHardwareEncoders; ++i) {
+        if (!try_init_encoder_mft(enc, codec, true, i)) break;
+        if (returns_every_picture_at_once(enc)) return true;
+        reset_encoder_transform(enc);
+    }
+    failedTrials.fetch_add(1);
+    return false;
+}
+
 SELFREMOTE_MEDIA_API SelfRemoteWinEncoder *selfremote_encoder_create(
     int32_t width,
     int32_t height,
@@ -1738,11 +1808,11 @@ SELFREMOTE_MEDIA_API SelfRemoteWinEncoder *selfremote_encoder_create(
 
     auto tryAllCodecs = [&]() -> bool {
         if (preferred_codec == 2) {
-            if (try_init_encoder_mft(enc, 2, false) || try_init_encoder_mft(enc, 2, true)) {
+            if (try_init_hardware_first(enc, 2) || try_init_encoder_mft(enc, 2, false) || try_init_encoder_mft(enc, 2, true)) {
                 return true;
             }
         }
-        return try_init_encoder_mft(enc, 1, false) || try_init_encoder_mft(enc, 1, true);
+        return try_init_hardware_first(enc, 1) || try_init_encoder_mft(enc, 1, false) || try_init_encoder_mft(enc, 1, true);
     };
 
     bool initialized = tryAllCodecs();
@@ -1789,20 +1859,14 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_set_bitrate(SelfRemoteWinEncoder
     return 0;
 }
 
-SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
-    SelfRemoteWinEncoder *enc,
-    const uint8_t *bgra_data,
-    int32_t bgra_stride,
-    uint64_t timestamp_us,
-    uint8_t *out_buf,
-    int32_t out_buf_capacity,
-    uint8_t *out_is_keyframe
-) {
-    if (!enc || !enc->mft || !bgra_data || !out_buf || out_buf_capacity < 1024) {
-        return -1;
-    }
-    if (out_is_keyframe) *out_is_keyframe = 0;
+struct EncodedPacket {
+    std::vector<uint8_t> data;
+    bool isCleanPoint = false;
+};
 
+static int32_t make_encoder_sample(
+    SelfRemoteWinEncoder *enc, const uint8_t *bgra_data, int32_t bgra_stride, uint64_t timestamp_us, ComPtr<IMFSample> &inSample
+) {
     const int w = enc->width;
     const int h = enc->height;
     const size_t ySize = static_cast<size_t>(w) * h;
@@ -1832,14 +1896,17 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
     inBuf->Unlock();
     inBuf->SetCurrentLength(static_cast<DWORD>(totalNv12));
 
-    ComPtr<IMFSample> inSample;
     if (FAILED(MFCreateSample(&inSample)) || !inSample) {
         return -4;
     }
     inSample->AddBuffer(inBuf.Get());
-    inSample->SetSampleTime(static_cast<LONGLONG>(timestamp_us) * 10); // 100-ns units
+    inSample->SetSampleTime(static_cast<LONGLONG>(timestamp_us + enc->timeOffsetUs) * 10); // 100-ns units
     inSample->SetSampleDuration(10000000LL / std::max(1, enc->fps));
+    return 0;
+}
 
+// True when the next picture has to be a keyframe.
+static bool request_pending_keyframe(SelfRemoteWinEncoder *enc) {
     const bool requestedKeyframe = enc->forceNextKeyframe || !enc->emittedFirstFrame;
     if (enc->forceNextKeyframe) {
         enc->forceNextKeyframe = false;
@@ -1847,42 +1914,37 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
             set_variant_u32(enc->codecApi.Get(), CODECAPI_AVEncVideoForceKeyFrame, 1);
         }
     }
+    return requestedKeyframe;
+}
 
-    if (enc->isAsync && enc->eventGen) {
-        // Drain pending events until NeedInput while preserving any queued HaveOutput count!
-        for (int spin = 0; spin < 20; ++spin) {
-            ComPtr<IMFMediaEvent> ev;
-            HRESULT evHr = enc->eventGen->GetEvent(MF_EVENT_FLAG_NO_WAIT, &ev);
-            if (FAILED(evHr) || !ev) break;
-            MediaEventType met = MEUnknown;
-            ev->GetType(&met);
-            if (met == METransformHaveOutput) {
-                enc->pendingAsyncOutputs++;
-            } else if (met == METransformNeedInput) {
-                break;
-            }
+static void wait_until_encoder_accepts(SelfRemoteWinEncoder *enc, int maxWaitMs) {
+    if (!enc->isAsync || !enc->eventGen) return;
+    // Wait until the transform asks for a picture, and keep count of finished ones on the way.
+    for (int waited = 0;;) {
+        ComPtr<IMFMediaEvent> ev;
+        if (FAILED(enc->eventGen->GetEvent(MF_EVENT_FLAG_NO_WAIT, &ev)) || !ev) {
+            if (enc->acceptedInputs > 0 || waited++ >= maxWaitMs) break;
+            Sleep(1);
+            continue;
         }
+        MediaEventType met = MEUnknown;
+        ev->GetType(&met);
+        if (met == METransformHaveOutput) enc->pendingAsyncOutputs++;
+        else if (met == METransformNeedInput) enc->acceptedInputs++;
     }
+}
 
-    HRESULT hrIn = enc->mft->ProcessInput(enc->inputStreamId, inSample.Get(), 0);
-    if (FAILED(hrIn) && hrIn != MF_E_NOTACCEPTING) {
-        if (requestedKeyframe) enc->forceNextKeyframe = true;
-        return -5;
-    }
-
-    std::vector<uint8_t> rawAnnexB;
-    bool sampleCleanPoint = false;
-    bool gotEncodedSample = false;
-    const int maxWaitMs = requestedKeyframe ? 30 : 15;
-
-    for (int iter = 0; iter < 8 && !gotEncodedSample; ++iter) {
+// Waits up to maxWaitMs for a finished picture. The packet stays empty when there is none.
+static void pull_encoded_packet(SelfRemoteWinEncoder *enc, int maxWaitMs, EncodedPacket &packet) {
+    bool isDone = false;
+    for (int iter = 0; iter < 8 && !isDone; ++iter) {
         if (enc->isAsync && enc->eventGen) {
             bool hasOutput = false;
             if (enc->pendingAsyncOutputs > 0) {
                 enc->pendingAsyncOutputs--;
                 hasOutput = true;
             } else {
-                for (int waitIdx = 0; waitIdx < maxWaitMs; ++waitIdx) {
+                for (int waited = 0;;) {
                     ComPtr<IMFMediaEvent> ev;
                     if (SUCCEEDED(enc->eventGen->GetEvent(MF_EVENT_FLAG_NO_WAIT, &ev)) && ev) {
                         MediaEventType met = MEUnknown;
@@ -1891,9 +1953,12 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
                             hasOutput = true;
                             break;
                         }
+                        if (met == METransformNeedInput) enc->acceptedInputs++;
+                        continue; // Another event may already be there.
                     }
                     // Continue waiting even on iter > 0 right after MF_E_TRANSFORM_STREAM_CHANGE so Frame #0's
                     // IDR sample is returned immediately rather than spilling into Frame #1!
+                    if (waited++ >= maxWaitMs) break;
                     Sleep(1);
                 }
             }
@@ -1949,8 +2014,10 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
         if (outSample) {
             UINT32 clean = 0;
             if (SUCCEEDED(outSample->GetUINT32(MFSampleExtension_CleanPoint, &clean)) && clean != 0) {
-                sampleCleanPoint = true;
+                packet.isCleanPoint = true;
             }
+            LONGLONG sampleTime = 0;
+            if (SUCCEEDED(outSample->GetSampleTime(&sampleTime))) enc->lastTimestampUs = static_cast<uint64_t>(sampleTime / 10) - enc->timeOffsetUs;
             ComPtr<IMFMediaBuffer> contig;
             if (SUCCEEDED(outSample->ConvertToContiguousBuffer(&contig)) && contig) {
                 BYTE *ptr = nullptr;
@@ -1958,8 +2025,8 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
                 if (SUCCEEDED(contig->Lock(&ptr, nullptr, &curLen)) && ptr && curLen > 0) {
                     // Emit strictly ONE encoded picture (Access Unit) per packet so client VTDecompressionSession /
                     // AVSampleBufferDisplayLayer never receives two frames concatenated into one CMSampleBuffer!
-                    rawAnnexB.assign(ptr, ptr + curLen);
-                    gotEncodedSample = true;
+                    packet.data.assign(ptr, ptr + curLen);
+                    isDone = true;
                     contig->Unlock();
                 }
             }
@@ -1968,40 +2035,32 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
             }
         }
     }
+}
 
-    if (hrIn == MF_E_NOTACCEPTING) {
-        // Retry input now that an output sample was drained
-        hrIn = enc->mft->ProcessInput(enc->inputStreamId, inSample.Get(), 0);
-    }
-
-    if (rawAnnexB.empty()) {
-        if (requestedKeyframe && !enc->emittedFirstFrame) {
-            enc->forceNextKeyframe = true;
-        }
-        return 0;
-    }
-
+static int32_t write_encoded_packet(
+    SelfRemoteWinEncoder *enc, const EncodedPacket &packet, uint8_t *out_buf, int32_t out_buf_capacity, uint8_t *out_is_keyframe
+) {
     const bool isFirstOutput = !enc->emittedFirstFrame;
     enc->emittedFirstFrame = true;
 
-    auto nalus = split_annexb_nalus(rawAnnexB.data(), rawAnnexB.size());
+    auto nalus = split_annexb_nalus(packet.data.data(), packet.data.size());
     bool hasVps = false, hasSps = false, hasPps = false;
-    bool isIdr = sampleCleanPoint || isFirstOutput;
+    bool isIdr = packet.isCleanPoint || isFirstOutput;
 
     for (const auto &n : nalus) {
         if (n.len == 0) continue;
-        uint8_t b0 = rawAnnexB[n.offset];
+        uint8_t b0 = packet.data[n.offset];
         if (enc->codec == 2) {
             uint8_t t = (b0 >> 1) & 0x3F;
             if (t == 32) {
                 hasVps = true;
-                enc->cachedVps.assign(rawAnnexB.begin() + n.offset, rawAnnexB.begin() + n.offset + n.len);
+                enc->cachedVps.assign(packet.data.begin() + n.offset, packet.data.begin() + n.offset + n.len);
             } else if (t == 33) {
                 hasSps = true;
-                enc->cachedSps.assign(rawAnnexB.begin() + n.offset, rawAnnexB.begin() + n.offset + n.len);
+                enc->cachedSps.assign(packet.data.begin() + n.offset, packet.data.begin() + n.offset + n.len);
             } else if (t == 34) {
                 hasPps = true;
-                enc->cachedPps.assign(rawAnnexB.begin() + n.offset, rawAnnexB.begin() + n.offset + n.len);
+                enc->cachedPps.assign(packet.data.begin() + n.offset, packet.data.begin() + n.offset + n.len);
             } else if (t >= 16 && t <= 21) {
                 isIdr = true;
             }
@@ -2009,10 +2068,10 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
             uint8_t t = b0 & 0x1F;
             if (t == 7) {
                 hasSps = true;
-                enc->cachedSps.assign(rawAnnexB.begin() + n.offset, rawAnnexB.begin() + n.offset + n.len);
+                enc->cachedSps.assign(packet.data.begin() + n.offset, packet.data.begin() + n.offset + n.len);
             } else if (t == 8) {
                 hasPps = true;
-                enc->cachedPps.assign(rawAnnexB.begin() + n.offset, rawAnnexB.begin() + n.offset + n.len);
+                enc->cachedPps.assign(packet.data.begin() + n.offset, packet.data.begin() + n.offset + n.len);
             } else if (t == 5) {
                 isIdr = true;
             }
@@ -2042,12 +2101,101 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
         }
     }
 
-    if (!appendBytes(rawAnnexB.data(), rawAnnexB.size())) {
+    if (!appendBytes(packet.data.data(), packet.data.size())) {
         return -6;
     }
 
     if (out_is_keyframe) *out_is_keyframe = isIdr ? 1 : 0;
     return writePos;
+}
+
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
+    SelfRemoteWinEncoder *enc,
+    const uint8_t *bgra_data,
+    int32_t bgra_stride,
+    uint64_t timestamp_us,
+    uint8_t *out_buf,
+    int32_t out_buf_capacity,
+    uint8_t *out_is_keyframe
+) {
+    if (!enc || !enc->mft || !bgra_data || !out_buf || out_buf_capacity < 1024) {
+        return -1;
+    }
+    if (out_is_keyframe) *out_is_keyframe = 0;
+
+    ComPtr<IMFSample> inSample;
+    const int32_t made = make_encoder_sample(enc, bgra_data, bgra_stride, timestamp_us, inSample);
+    if (made < 0) return made;
+    const bool requestedKeyframe = request_pending_keyframe(enc);
+    wait_until_encoder_accepts(enc, enc->outputWaitMs);
+    if (enc->acceptedInputs > 0) enc->acceptedInputs--;
+
+    HRESULT hrIn = enc->mft->ProcessInput(enc->inputStreamId, inSample.Get(), 0);
+    if (FAILED(hrIn) && hrIn != MF_E_NOTACCEPTING) {
+        if (requestedKeyframe) enc->forceNextKeyframe = true;
+        return -5;
+    }
+
+    EncodedPacket packet;
+    pull_encoded_packet(enc, requestedKeyframe ? std::max(30, enc->outputWaitMs) : enc->outputWaitMs, packet);
+
+    if (hrIn == MF_E_NOTACCEPTING) {
+        // Retry input now that an output sample was drained
+        hrIn = enc->mft->ProcessInput(enc->inputStreamId, inSample.Get(), 0);
+    }
+
+    if (packet.data.empty()) {
+        if (requestedKeyframe && !enc->emittedFirstFrame) {
+            enc->forceNextKeyframe = true;
+        }
+        return 0;
+    }
+    return write_encoded_packet(enc, packet, out_buf, out_buf_capacity, out_is_keyframe);
+}
+
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_can_overlap(SelfRemoteWinEncoder *enc) {
+    return enc && enc->canOverlap ? 1 : 0;
+}
+
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_submit_bgra(
+    SelfRemoteWinEncoder *enc,
+    const uint8_t *bgra_data,
+    int32_t bgra_stride,
+    uint64_t timestamp_us,
+    int32_t max_wait_ms
+) {
+    if (!enc || !enc->mft || !enc->canOverlap || !bgra_data) return -1;
+    wait_until_encoder_accepts(enc, std::max(0, max_wait_ms));
+    if (enc->acceptedInputs == 0) return 0;
+
+    ComPtr<IMFSample> inSample;
+    const int32_t made = make_encoder_sample(enc, bgra_data, bgra_stride, timestamp_us, inSample);
+    if (made < 0) return made;
+    const bool requestedKeyframe = request_pending_keyframe(enc);
+    enc->acceptedInputs--;
+    const HRESULT hrIn = enc->mft->ProcessInput(enc->inputStreamId, inSample.Get(), 0);
+    if (FAILED(hrIn)) {
+        if (requestedKeyframe) enc->forceNextKeyframe = true;
+        return hrIn == MF_E_NOTACCEPTING ? 0 : -5;
+    }
+    return 1;
+}
+
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_collect(
+    SelfRemoteWinEncoder *enc,
+    int32_t max_wait_ms,
+    uint8_t *out_buf,
+    int32_t out_buf_capacity,
+    uint64_t *out_timestamp_us,
+    uint8_t *out_is_keyframe
+) {
+    if (!enc || !enc->mft || !out_buf || out_buf_capacity < 1024 || !out_timestamp_us || !out_is_keyframe) return -1;
+    *out_is_keyframe = 0;
+    EncodedPacket packet;
+    pull_encoded_packet(enc, std::max(0, max_wait_ms), packet);
+    if (packet.data.empty()) return 0;
+    *out_timestamp_us = enc->lastTimestampUs;
+    return write_encoded_packet(enc, packet, out_buf, out_buf_capacity, out_is_keyframe);
 }
 
 SELFREMOTE_MEDIA_API SelfRemoteWinDecoder *selfremote_decoder_create(uint8_t codec) {

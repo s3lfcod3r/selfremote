@@ -463,6 +463,22 @@ internal static unsafe class SelfRemoteNativeMethods
     );
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int selfremote_encoder_can_overlap(IntPtr enc);
+
+    [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int selfremote_encoder_submit_bgra(IntPtr enc, byte* bgraData, int bgraStride, ulong timestampUs, int maxWaitMs);
+
+    [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int selfremote_encoder_collect(
+        IntPtr enc,
+        int maxWaitMs,
+        byte* outBuf,
+        int outBufCapacity,
+        out ulong outTimestampUs,
+        out byte outIsKeyframe
+    );
+
+    [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr selfremote_decoder_create(byte codec);
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]

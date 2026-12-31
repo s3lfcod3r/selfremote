@@ -109,6 +109,7 @@ pub struct WebRtcBridgeHandle {
     alive: Arc<AtomicBool>,
     rtt_ms: Arc<AtomicU32>,
     remote_peer_addr: Arc<Mutex<Option<SocketAddr>>>,
+    own_public_ip: Arc<Mutex<Option<IpAddr>>>,
     dropped_pframe_windows: Arc<Mutex<HashMap<u32, Instant>>>,
     last_kf_request: Arc<Mutex<HashMap<u32, Instant>>>,
 }
@@ -234,7 +235,9 @@ impl WebRtcBridgeHandle {
         let remote = self.remote_peer_addr.lock().ok().and_then(|g| *g);
         let (mode, remote_addr, physical_lan) = match remote {
             Some(sa) => {
-                let m = if is_lan_or_private_ip(sa.ip()) {
+                // Two computers behind the same router can also meet on its public address.
+                let own = self.own_public_ip.lock().ok().and_then(|g| *g);
+                let m = if is_lan_or_private_ip(sa.ip()) || own == Some(sa.ip()) {
                     LinkMode::Lan
                 } else {
                     LinkMode::WanDirect
@@ -460,6 +463,33 @@ async fn probe_srflx_on_socket(
     Candidate::server_reflexive(mapped, base, Protocol::Udp).ok()
 }
 
+const MAX_HIDDEN_CANDIDATES: usize = 4;
+const HIDDEN_NAME_TIMEOUT: Duration = Duration::from_secs(3);
+
+/// Browsers hide their address in the home network behind a random `.local` name.
+/// Returns that name when `candidate` is such a UDP host candidate.
+fn hidden_host_name(candidate: &str) -> Option<&str> {
+    let mut parts = candidate.split_ascii_whitespace().skip(2);
+    let protocol = parts.next()?;
+    let name = parts.nth(1)?;
+    let label = name.strip_suffix(".local")?;
+    let is_random_name =
+        label.len() == 36 && label.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    (protocol.eq_ignore_ascii_case("udp") && is_random_name).then_some(name)
+}
+
+/// Asks the home network who is behind the hidden name. Only private addresses count.
+async fn reveal_candidate(candidate: String) -> Option<String> {
+    let name = hidden_host_name(&candidate)?;
+    let found = tokio::time::timeout(HIDDEN_NAME_TIMEOUT, tokio::net::lookup_host((name, 0)))
+        .await
+        .ok()?
+        .ok()?
+        .map(|sa| sa.ip())
+        .find(|ip| ip.is_ipv4() && is_lan_or_private_ip(*ip))?;
+    Some(candidate.replacen(name, &found.to_string(), 1))
+}
+
 struct BoundCandidateSocket {
     socket: Arc<UdpSocket>,
     local_addr: SocketAddr,
@@ -546,6 +576,13 @@ pub async fn accept_browser_webrtc_offer(
 
     let mut rtc = new_str0m_rtc();
     let sockets = bind_host_ice_sockets(&mut rtc).await?;
+    let own_public_ip = Arc::new(Mutex::new(None));
+    let hidden: Vec<String> = offer_sdp
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("a="))
+        .filter(|line| hidden_host_name(line).is_some())
+        .map(str::to_owned)
+        .collect();
     let mut trickle = None;
     if enable_stun {
         if let Some(primary) = sockets
@@ -557,6 +594,9 @@ pub async fn accept_browser_webrtc_offer(
             } else if let Some(candidate) =
                 probe_srflx_on_socket(&primary.socket, None, STUN_SERVERS).await
             {
+                if let Ok(mut ip) = own_public_ip.lock() {
+                    *ip = Some(candidate.addr().ip());
+                }
                 rtc.add_local_candidate(candidate);
             }
         }
@@ -603,6 +643,7 @@ pub async fn accept_browser_webrtc_offer(
         alive: Arc::clone(&alive),
         rtt_ms: Arc::clone(&rtt_ms),
         remote_peer_addr: Arc::clone(&remote_peer_addr),
+        own_public_ip: Arc::clone(&own_public_ip),
         dropped_pframe_windows: Arc::clone(&dropped_pframe_windows),
         last_kf_request: Arc::clone(&last_kf_request),
     };
@@ -619,6 +660,8 @@ pub async fn accept_browser_webrtc_offer(
         alive,
         rtt_ms,
         remote_peer_addr,
+        own_public_ip,
+        hidden,
         dropped_pframe_windows,
         last_kf_request,
         congestion,
@@ -670,6 +713,8 @@ async fn run_host_webrtc_loop(
     alive: Arc<AtomicBool>,
     rtt_ms: Arc<AtomicU32>,
     remote_peer_addr: Arc<Mutex<Option<SocketAddr>>>,
+    own_public_ip: Arc<Mutex<Option<IpAddr>>>,
+    hidden: Vec<String>,
     dropped_pframe_windows: Arc<Mutex<HashMap<u32, Instant>>>,
     last_kf_request: Arc<Mutex<HashMap<u32, Instant>>>,
     congestion: CongestionSink,
@@ -711,6 +756,22 @@ async fn run_host_webrtc_loop(
         Some((candidate, mid, index))
     };
     tokio::pin!(probe);
+
+    let (revealed_tx, mut revealed_rx) = mpsc::channel::<String>(MAX_HIDDEN_CANDIDATES);
+    let mut lookups = 0;
+    let mut reveal = |candidate: String| {
+        if lookups >= MAX_HIDDEN_CANDIDATES {
+            return;
+        }
+        lookups += 1;
+        let tx = revealed_tx.clone();
+        tokio::spawn(async move {
+            if let Some(found) = reveal_candidate(candidate).await {
+                let _ = tx.send(found).await;
+            }
+        });
+    };
+    hidden.into_iter().for_each(&mut reveal);
 
     let mut ctrl_chan_id: Option<ChannelId> = None;
     let mut media_chan_id: Option<ChannelId> = None;
@@ -916,6 +977,9 @@ async fn run_host_webrtc_loop(
             result = &mut probe, if gathering => {
                 gathering = false;
                 if let Some((candidate, mid, mline_index)) = result {
+                    if let Ok(mut ip) = own_public_ip.lock() {
+                        *ip = Some(candidate.addr().ip());
+                    }
                     if let Some(added) = rtc.add_local_candidate(candidate) {
                         let env = pb::ControlEnvelope {
                             seq: 0,
@@ -932,6 +996,12 @@ async fn run_host_webrtc_loop(
                             let _ = iroh_ctrl_in_tx.try_send(framed);
                         }
                     }
+                }
+            }
+            Some(found) = revealed_rx.recv() => {
+                if let Ok(c) = Candidate::from_sdp_string(&found) {
+                    debug!("found the browser in the home network");
+                    rtc.add_remote_candidate(c);
                 }
             }
             pkt = udp_rx.recv() => {
@@ -964,7 +1034,9 @@ async fn run_host_webrtc_loop(
                     }
                     BridgeCommand::RemoteIceCandidate(cand_str) => {
                         let cleaned = cand_str.trim().trim_start_matches("a=");
-                        if !cleaned.is_empty() {
+                        if hidden_host_name(cleaned).is_some() {
+                            reveal(cleaned.to_owned());
+                        } else if !cleaned.is_empty() {
                             match Candidate::from_sdp_string(cleaned) {
                                 Ok(c) => {
                                     debug!(%cleaned, "added remote trickle ICE candidate");
@@ -1071,6 +1143,48 @@ async fn run_host_webrtc_loop(
 mod tests {
     use super::*;
     use crate::protocol::{AudioCodec, AudioFrame, VideoCodec, VideoFrame, VIDEO_HEADER_LEN};
+
+    #[test]
+    fn only_random_browser_names_are_looked_up() {
+        let name = "1f2e3d4c-aaaa-4bbb-8ccc-0123456789ab.local";
+        let line = |protocol: &str, host: &str| {
+            format!("candidate:1 1 {protocol} 2113937151 {host} 54321 typ host generation 0")
+        };
+        assert_eq!(hidden_host_name(&line("udp", name)), Some(name));
+        assert_eq!(hidden_host_name(&line("UDP", name)), Some(name));
+        for other in ["192.0.2.7", "printer.local", "example.com", ".local"] {
+            assert_eq!(hidden_host_name(&line("udp", other)), None, "{other}");
+        }
+        assert_eq!(hidden_host_name(&line("tcp", name)), None);
+        assert_eq!(hidden_host_name(""), None);
+        let found = line("udp", name).replacen(name, "192.168.0.7", 1);
+        assert!(Candidate::from_sdp_string(&found).is_ok());
+    }
+
+    #[test]
+    fn the_same_public_address_counts_as_home_network() {
+        let (cmd_tx, _cmd_rx) = mpsc::channel(1);
+        let (host_ctrl_out_tx, _ctrl_rx) = mpsc::channel(1);
+        let handle = WebRtcBridgeHandle {
+            cmd_tx,
+            host_ctrl_out_tx,
+            media_ready: Arc::new(AtomicBool::new(true)),
+            ctrl_ready: Arc::new(AtomicBool::new(true)),
+            alive: Arc::new(AtomicBool::new(true)),
+            rtt_ms: Arc::new(AtomicU32::new(1)),
+            remote_peer_addr: Arc::new(Mutex::new(Some("198.51.100.4:5000".parse().unwrap()))),
+            own_public_ip: Arc::new(Mutex::new(None)),
+            dropped_pframe_windows: Arc::new(Mutex::new(HashMap::new())),
+            last_kf_request: Arc::new(Mutex::new(HashMap::new())),
+        };
+        assert_eq!(handle.link_telemetry().unwrap().mode, LinkMode::WanDirect);
+        *handle.own_public_ip.lock().unwrap() = Some("198.51.100.4".parse().unwrap());
+        let home = handle.link_telemetry().unwrap();
+        assert_eq!(home.mode, LinkMode::Lan);
+        assert!(!home.physical_lan);
+        *handle.own_public_ip.lock().unwrap() = Some("198.51.100.9".parse().unwrap());
+        assert_eq!(handle.link_telemetry().unwrap().mode, LinkMode::WanDirect);
+    }
 
     #[test]
     fn trickle_requires_peer_opt_in_and_targets_the_data_channel() {
@@ -1404,6 +1518,7 @@ mod tests {
             alive: Arc::new(AtomicBool::new(true)),
             rtt_ms: Arc::new(AtomicU32::new(1)),
             remote_peer_addr: Arc::new(Mutex::new(None)),
+            own_public_ip: Arc::new(Mutex::new(None)),
             dropped_pframe_windows: Arc::clone(&dropped),
             last_kf_request: Arc::clone(&last_kf),
         };

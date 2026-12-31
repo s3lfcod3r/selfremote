@@ -55,6 +55,29 @@ SELFREMOTE_MEDIA_API int32_t selfremote_encoder_encode_bgra(
     uint8_t *out_is_keyframe
 );
 
+// 1 when the encoder may get the next picture while it still works on the last one.
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_can_overlap(SelfRemoteWinEncoder *enc);
+
+// Hands a picture over without waiting for the result. 1 = taken, 0 = not within max_wait_ms, collect a finished
+// one first, below 0 = error.
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_submit_bgra(
+    SelfRemoteWinEncoder *enc,
+    const uint8_t *bgra_data,
+    int32_t bgra_stride,
+    uint64_t timestamp_us,
+    int32_t max_wait_ms
+);
+
+// Fetches the oldest finished picture. Returns its size, 0 when none was finished within max_wait_ms.
+SELFREMOTE_MEDIA_API int32_t selfremote_encoder_collect(
+    SelfRemoteWinEncoder *enc,
+    int32_t max_wait_ms,
+    uint8_t *out_buf,
+    int32_t out_buf_capacity,
+    uint64_t *out_timestamp_us,
+    uint8_t *out_is_keyframe
+);
+
 /// Create a low-latency Annex-B H.264 (codec=1) or HEVC (codec=2) decoder.
 SELFREMOTE_MEDIA_API SelfRemoteWinDecoder *selfremote_decoder_create(uint8_t codec);
 

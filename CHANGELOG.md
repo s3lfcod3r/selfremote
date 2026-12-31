@@ -7,6 +7,10 @@ Neueste Version zuerst.
 
 ---
 
+## 1.3.9 · December 2026
+- 🇬🇧 Smoother picture from Windows with large screens: the next picture is already being fetched while the last one is encoded. For more than 30 pictures per second the video unit of the graphics card now encodes the picture, not the processor. If there is none or it is too slow to answer, everything stays as before. In the home network the browser and the help program now find each other directly, so 60 pictures are allowed there. There the graphics card also gets the next picture while it still works on the last one.
+- 🇩🇪 Flüssigeres Bild von Windows mit großen Bildschirmen: Das nächste Bild wird schon geholt, während das letzte noch verpackt wird. Ab mehr als 30 Bildern pro Sekunde verpackt jetzt die Videoeinheit der Grafikkarte das Bild, nicht mehr der Prozessor. Gibt es keine oder antwortet sie zu langsam, bleibt alles wie bisher. Im Heimnetz finden sich Browser und Hilfe-Programm jetzt direkt, deshalb sind dort 60 Bilder erlaubt. Die Grafikkarte bekommt dort auch schon das nächste Bild, während sie noch am letzten arbeitet.
+
 ## Server 0.6.3 · December 2026
 - 🇬🇧 The note about supporting the project now comes once after every session and only has two buttons: Okay and Donate.
 - 🇩🇪 Der Hinweis zum Unterstützen kommt jetzt nach jeder Sitzung einmal und hat nur noch zwei Knöpfe: Okay und Spenden.

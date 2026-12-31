@@ -72,6 +72,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
     private long _lastCongestionTickMs;
     private int _relayRecoveryPending;
     private const int RelayRecoveryCooldownMs = 3000;
+    private const int FetchAheadAboveFps = 45;
     private volatile bool _streamPaused;
     private volatile bool _forceKeyframe = true;
     private volatile bool _reconfigRequested;
@@ -519,13 +520,29 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         return Math.Max(tier == StreamNetworkTier.WanRelay ? 280_000 : 350_000, bps);
     }
 
+    private readonly record struct PictureUnderway(
+        ulong PtsUs, long StartMs, ushort ReportedW, ushort ReportedH, bool IsRefinement, bool IsSameContent, bool IsKeyRequested);
+
+    private const int MaxPicturesUnderway = 2;
+    private const int AcceptWaitMs = 40;
+    private const int CollectSliceMs = 1;
+    private const int PictureLostMs = 500;
+    private const int MaxFailuresInARow = 3;
+    private const ulong PtsToleranceUs = 500;
+
+    private static int Submit(IntPtr encoder, byte[] bgra, int stride, ulong ptsUs, int maxWaitMs)
+    {
+        fixed (byte* pBgra = bgra)
+            return SelfRemoteNativeMethods.selfremote_encoder_submit_bgra(encoder, pBgra, stride, ptsUs, maxWaitMs);
+    }
+
     private void CaptureLoop(CancellationToken ct)
     {
         SelfRemoteNativeMethods.selfremote_media_startup();
         using var clock = new PreciseClock();
 
         IntPtr encoder = IntPtr.Zero;
-        IntPtr dxgiCap = IntPtr.Zero;
+        DesktopGrabber? desktop = null;
         byte actualCodec = 1;
         int activeEncW = 0;
         int activeEncH = 0;
@@ -559,12 +576,83 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         int pendingSmallResizeW = 0;
         int pendingSmallResizeH = 0;
         int pendingSmallResizeHits = 0;
+        // Pictures the encoder works on while the next one is already prepared, oldest first.
+        var underway = new Queue<PictureUnderway>();
+        bool isOverlapping = false;
+        bool isOverlapAllowed = true;
+        int failuresInARow = 0;
+        bool isFirstPicture = true;
+
+        void Send(int encodedBytes, bool isKey, in PictureUnderway picture)
+        {
+            if (isKey && Interlocked.Exchange(ref _relayRecoveryPending, 0) != 0 && _networkTier == StreamNetworkTier.WanRelay)
+                nextRelayRecoveryMs = picture.StartMs + RelayRecoveryCooldownMs;
+            if (!picture.IsRefinement || isKey)
+                idleRefineRemaining = MaxIdleRefinePasses;
+            else
+                idleRefineRemaining = encodedBytes < IdleRefineDoneBytes ? 0 : Math.Max(0, idleRefineRemaining - 1);
+            if (isFirstPicture)
+            {
+                isFirstPicture = false;
+                SelfRemoteLogger.Shared.Debug("CAPTURE", $"first_frame win={_targetWindowId} {activeEncW}x{activeEncH} bytes={encodedBytes}");
+            }
+            OnEncodedFrame?.Invoke(
+                actualCodec,
+                isKey ? (byte)0x01 : (byte)0x00,
+                _targetWindowId,
+                picture.PtsUs,
+                picture.ReportedW,
+                picture.ReportedH,
+                annexBBuf.AsSpan(0, encodedBytes)
+            );
+        }
+
+        // Sends the oldest finished picture, false when there was none in time.
+        bool SendFinished(int maxWaitMs)
+        {
+            int encodedBytes;
+            ulong ptsUs;
+            byte isKey;
+            fixed (byte* pOut = annexBBuf)
+                encodedBytes = SelfRemoteNativeMethods.selfremote_encoder_collect(encoder, maxWaitMs, pOut, annexBBuf.Length, out ptsUs, out isKey);
+            if (encodedBytes <= 0) return false;
+            // The encoder leaves out a picture now and then, the ones before this will not come any more.
+            while (underway.TryPeek(out var next) && next.PtsUs + PtsToleranceUs < ptsUs) underway.Dequeue();
+            // One that was given up already still has to be sent, because the next ones build on it.
+            var picture = underway.TryPeek(out var oldest) && oldest.PtsUs <= ptsUs + PtsToleranceUs
+                ? underway.Dequeue()
+                : new PictureUnderway(ptsUs, sw.ElapsedMilliseconds, reportedW, reportedH, IsRefinement: true, IsSameContent: true, IsKeyRequested: false);
+            failuresInARow = 0;
+            Send(encodedBytes, isKey != 0, picture);
+            return true;
+        }
+
+        // Starts over with an encoder that gets one picture at a time, when overlapping fails again and again.
+        void CountFailure(int reason)
+        {
+            _forceKeyframe = true;
+            if (++failuresInARow < MaxFailuresInARow) return;
+            SelfRemoteLogger.Shared.Warn("CAPTURE", $"Overlapping failed ({reason}), one picture at a time from now on");
+            isOverlapAllowed = false;
+            SelfRemoteNativeMethods.selfremote_encoder_destroy(encoder);
+            encoder = IntPtr.Zero;
+        }
+
+        void GiveUpUnderway()
+        {
+            // Without a change on the screen nothing is missing when the encoder leaves a picture out.
+            bool isMissing = underway.Any(picture => !picture.IsSameContent || picture.IsKeyRequested);
+            underway.Clear();
+            idleRefineRemaining = 0;
+            if (isMissing) CountFailure(1);
+        }
 
         try
         {
             if (_isFullDesktop)
             {
-                dxgiCap = SelfRemoteNativeMethods.selfremote_dxgi_capturer_create(out int scrW, out int scrH);
+                desktop = new DesktopGrabber();
+                var (scrW, scrH) = (desktop.ScreenWidth, desktop.ScreenHeight);
                 if (scrW > 0 && scrH > 0)
                 {
                     double dpi = Win32Interop.GetDpiScale(IntPtr.Zero);
@@ -690,7 +778,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
 
                 if (!relay) nextRelayRecoveryMs = 0;
                 bool coolingDown = frameStartMs < nextRelayRecoveryMs;
-                bool recoveryDue = !coolingDown && Volatile.Read(ref _relayRecoveryPending) != 0;
+                bool recoveryDue = !coolingDown && Volatile.Read(ref _relayRecoveryPending) != 0 && !underway.Any(picture => picture.IsKeyRequested);
                 int cong = budget == null ? _congestionLevel : 0;
                 // A reconfiguration emits its own IDR. Coalesce repeated congestion steps
                 // with the pending recovery instead of bypassing the cooldown on every hint.
@@ -787,6 +875,11 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                         continue;
                     }
 
+                    underway.Clear();
+                    isFirstPicture = true;
+                    isOverlapping = isOverlapAllowed && desktop != null && activeFps > FetchAheadAboveFps &&
+                        SelfRemoteNativeMethods.selfremote_encoder_can_overlap(encoder) == 1;
+
                     int neededBgra = activeEncW * activeEncH * 4;
                     if (bgraBuf.Length < neededBgra)
                         bgraBuf = new byte[neededBgra];
@@ -805,20 +898,14 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                     sentFramesAfterStart = 0;
                 int capRc;
 
-                fixed (byte* pBgra = bgraBuf)
+                if (desktop != null)
                 {
-                    if (_isFullDesktop)
-                    {
-                        capRc = SelfRemoteNativeMethods.selfremote_dxgi_capturer_grab_bgra(
-                            dxgiCap,
-                            activeEncW,
-                            activeEncH,
-                            pBgra,
-                            activeEncW * 4,
-                            out _
-                        );
-                    }
-                    else
+                    bool isAhead = effFps > FetchAheadAboveFps;
+                    capRc = desktop.Take(ref bgraBuf, activeEncW, activeEncH, isAhead);
+                }
+                else
+                {
+                    fixed (byte* pBgra = bgraBuf)
                     {
                         capRc = SelfRemoteNativeMethods.selfremote_capture_hwnd_bgra(
                             _targetHwnd,
@@ -894,28 +981,57 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                         SelfRemoteNativeMethods.selfremote_encoder_force_keyframe(encoder);
                     }
 
-                    ulong ptsUs = (ulong)(sw.Elapsed.TotalMicroseconds);
-                    int encodedBytes;
-                    byte isKey;
-                    fixed (byte* pBgra = isLatestInPrev ? prevEncodedBgraBuf : bgraBuf)
-                    fixed (byte* pOut = annexBBuf)
+                    var picture = new PictureUnderway(
+                        PtsUs: (ulong)sw.Elapsed.TotalMicroseconds,
+                        StartMs: frameStartMs,
+                        ReportedW: reportedW,
+                        ReportedH: reportedH,
+                        IsRefinement: isSameContent && !isInitialWarmup && !wantForceIdr,
+                        IsSameContent: isSameContent,
+                        IsKeyRequested: wantForceIdr
+                    );
+                    int encodedBytes = 0;
+                    bool isKey = false;
+                    bool isTaken;
+                    if (isOverlapping)
                     {
-                        encodedBytes = SelfRemoteNativeMethods.selfremote_encoder_encode_bgra(
-                            encoder,
-                            pBgra,
-                            activeEncW * 4,
-                            ptsUs,
-                            pOut,
-                            annexBBuf.Length,
-                            out isKey
-                        );
+                        int taken = 0;
+                        do
+                        {
+                            if (underway.Count < MaxPicturesUnderway)
+                                taken = Submit(encoder, isLatestInPrev ? prevEncodedBgraBuf : bgraBuf, activeEncW * 4, picture.PtsUs, underway.Count > 0 ? 0 : AcceptWaitMs);
+                        } while (taken == 0 && underway.Count > 0 && SendFinished(PictureLostMs));
+                        isTaken = taken == 1;
+                        if (isTaken) underway.Enqueue(picture);
+                        else if (underway.Count > 0)
+                        {
+                            _forceKeyframe = true; // The picture that was not taken must not get lost.
+                            GiveUpUnderway();
+                        }
+                        else CountFailure(2);
+                    }
+                    else
+                    {
+                        fixed (byte* pBgra = isLatestInPrev ? prevEncodedBgraBuf : bgraBuf)
+                        fixed (byte* pOut = annexBBuf)
+                        {
+                            encodedBytes = SelfRemoteNativeMethods.selfremote_encoder_encode_bgra(
+                                encoder,
+                                pBgra,
+                                activeEncW * 4,
+                                picture.PtsUs,
+                                pOut,
+                                annexBBuf.Length,
+                                out byte key
+                            );
+                            isKey = key != 0;
+                        }
+                        isTaken = encodedBytes > 0;
                     }
 
-                    if (encodedBytes > 0)
+                    if (isTaken)
                     {
-                        if (isKey != 0 && Interlocked.Exchange(ref _relayRecoveryPending, 0) != 0 && relay)
-                            nextRelayRecoveryMs = frameStartMs + RelayRecoveryCooldownMs;
-                        if (!isSameContent || isKey != 0 || isInitialWarmup)
+                        if (!picture.IsRefinement || isKey)
                         {
                             idleRefineRemaining = MaxIdleRefinePasses;
                             lastMotionTickMs = frameStartMs;
@@ -926,29 +1042,19 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
                                 isLatestInPrev = true;
                             }
                         }
-                        else
-                        {
-                            idleRefineRemaining = encodedBytes < IdleRefineDoneBytes
-                                ? 0
-                                : Math.Max(0, idleRefineRemaining - 1);
-                        }
                         sentFramesAfterStart++;
-                        if (sentFramesAfterStart == 1)
-                        {
-                            SelfRemoteLogger.Shared.Debug("CAPTURE", $"first_frame win={_targetWindowId} {activeEncW}x{activeEncH} bytes={encodedBytes}");
-                        }
                         lastSentTickMs = frameStartMs;
-                        byte flags = isKey != 0 ? (byte)0x01 : (byte)0x00;
-                        OnEncodedFrame?.Invoke(
-                            actualCodec,
-                            flags,
-                            _targetWindowId,
-                            ptsUs,
-                            reportedW,
-                            reportedH,
-                            annexBBuf.AsSpan(0, encodedBytes)
-                        );
+                        if (!isOverlapping) Send(encodedBytes, isKey, picture);
                     }
+                }
+
+                // Send what gets finished until the next picture is due and there.
+                while (underway.Count > 0 && !ct.IsCancellationRequested &&
+                       (sw.ElapsedMilliseconds - frameStartMs < intervalMs || !desktop!.HasNext))
+                {
+                    if (SendFinished(CollectSliceMs)) continue;
+                    if (sw.ElapsedMilliseconds - underway.Peek().StartMs < PictureLostMs) continue;
+                    GiveUpUnderway();
                 }
 
                 int elapsedMs = (int)(sw.ElapsedMilliseconds - frameStartMs);
@@ -967,8 +1073,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         {
             if (encoder != IntPtr.Zero)
                 SelfRemoteNativeMethods.selfremote_encoder_destroy(encoder);
-            if (dxgiCap != IntPtr.Zero)
-                SelfRemoteNativeMethods.selfremote_dxgi_capturer_destroy(dxgiCap);
+            desktop?.Dispose();
         }
     }
 }
