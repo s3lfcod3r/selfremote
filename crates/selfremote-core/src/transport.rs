@@ -3604,6 +3604,12 @@ async fn read_file_transfer_stream(
         return;
     }
     let direction = dir_buf[0];
+    // Only the computer that is helped takes files the other side sends unasked.
+    // The person who helps gets nothing but downloads they started themselves.
+    if direction == 0 && !is_host {
+        warn!("refused a file from the computer that is helped");
+        return stream.stop_zero();
+    }
 
     let mut tid_len_buf = [0u8; 2];
     if stream.read_exact(&mut tid_len_buf).await.is_err() {

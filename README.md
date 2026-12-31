@@ -5,12 +5,12 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.4.0-33A78C)
+![Version](https://img.shields.io/badge/version-1.4.1-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
 ![App](https://img.shields.io/badge/android-Kotlin%20%2B%20Compose-9DBDD0)
-![Server](https://img.shields.io/badge/server-0.6.4-43D3AD)
+![Server](https://img.shields.io/badge/server-0.6.5-43D3AD)
 ![Deploy](https://img.shields.io/badge/deploy-GHCR%20%2B%20Unraid%20%C2%B7%20Cloudflare-6F95AD)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/s3lfcod3r)
 
@@ -134,7 +134,7 @@ docker run -d --name selfremote --restart unless-stopped \
   -p 8097:8080 -p 8098:8081 -v "$PWD/data:/data" ghcr.io/s3lfcod3r/selfremote:latest
 ```
 
-Open `https://<server>:8098` right away and choose your password. **Unraid:** use the template [`unraid/selfremote.xml`](unraid/selfremote.xml); the data folder has to belong to `99:100`. Everything else, from the reverse proxy to phone control → [container/README.md](container/README.md). Ready-made programs are not published yet, you put them into `/data/programs` yourself.
+Open `https://<server>:8098` right away and choose your password. **Unraid:** use the template [`unraid/selfremote.xml`](unraid/selfremote.xml); the data folder has to belong to `99:100`. Everything else, from the reverse proxy to phone control → [container/README.md](container/README.md). Ready-made programs are under [Releases](https://github.com/s3lfcod3r/selfremote/releases/latest): put them into `/data/programs`, your server enters its address when they are downloaded there. Opened directly from GitHub they have no server and only say so.
 
 **☁️ Cloudflare** — with your own key and your own account:
 
@@ -374,7 +374,7 @@ docker run -d --name selfremote --restart unless-stopped \
   -p 8097:8080 -p 8098:8081 -v "$PWD/data:/data" ghcr.io/s3lfcod3r/selfremote:latest
 ```
 
-Öffne gleich danach `https://<server>:8098` und lege dein Passwort fest. **Unraid:** Nimm die Vorlage [`unraid/selfremote.xml`](unraid/selfremote.xml); der Datenordner muss `99:100` gehören. Alles Weitere, vom Reverse-Proxy bis zur Bedienung am Handy → [container/README.md](container/README.md). Fertige Programme sind noch nicht veröffentlicht, du legst sie selbst in `/data/programs`.
+Öffne gleich danach `https://<server>:8098` und lege dein Passwort fest. **Unraid:** Nimm die Vorlage [`unraid/selfremote.xml`](unraid/selfremote.xml); der Datenordner muss `99:100` gehören. Alles Weitere, vom Reverse-Proxy bis zur Bedienung am Handy → [container/README.md](container/README.md). Fertige Programme liegen unter [Releases](https://github.com/s3lfcod3r/selfremote/releases/latest): Lege sie in `/data/programs`, dein Server trägt beim Herunterladen seine Adresse ein. Direkt von GitHub geöffnet haben sie keinen Server und sagen nur das.
 
 **☁️ Cloudflare** — mit eigenem Schlüssel und eigenem Konto:
 

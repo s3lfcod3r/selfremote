@@ -7,7 +7,11 @@ Neueste Version zuerst.
 
 ---
 
-## Admin program for the Mac · not released yet
+## 1.4.1 and server 0.6.5 · December 2026
+- 🇬🇧 🔒 Security, all admin programs: a computer that is being helped could put files on the computer of the person who helps, if its help program had been changed on purpose. Now only downloads you start yourself arrive. Please replace older admin programs. The remote control in the browser was not affected.
+- 🇩🇪 🔒 Sicherheit, alle Admin-Programme: Ein Computer, dem geholfen wird, konnte Dateien auf dem Computer der helfenden Person ablegen, wenn sein Hilfe-Programm absichtlich verändert war. Jetzt kommt nur noch an, was du selbst holst. Bitte ältere Admin-Programme austauschen. Die Fernhilfe im Browser war nicht betroffen.
+- 🇬🇧 The programs are now ready-made on the release page. They belong to nobody at first: put them into `/data/programs` of your own server, it enters its address when they are downloaded there.
+- 🇩🇪 Die Programme gibt es jetzt fertig auf der Release-Seite. Sie gehören zuerst niemandem: Lege sie in `/data/programs` deines eigenen Servers, er trägt beim Herunterladen seine Adresse ein.
 - 🇬🇧 New: a portable admin program for the Mac (macOS 14 or newer). Unzip it, open it, unlock it once with a file from the web interface. It shows the whole screen with sound, sends mouse, keyboard with accents and text from the clipboard, and opens files and command line once the other person has allowed each of them. Nobody can control the Mac through it. The web interface offers it under “Für dich”, never on the download page. So far it is only tested by machine.
 - 🇩🇪 Neu: ein portables Admin-Programm für den Mac (ab macOS 14). Entpacken, öffnen, einmal mit einer Datei aus der Web-Oberfläche freischalten. Es zeigt den ganzen Bildschirm mit Ton, überträgt Maus, Tastatur mit Akzenten und Text aus der Zwischenablage und öffnet Dateien und Befehlszeile, sobald die andere Person beides einzeln erlaubt hat. Niemand kann den Mac darüber steuern. Die Web-Oberfläche bietet es unter „Für dich“ an, nie auf der Download-Seite. Bisher ist es nur automatisch getestet.
 

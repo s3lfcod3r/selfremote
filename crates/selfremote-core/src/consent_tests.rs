@@ -387,6 +387,18 @@ async fn a_file_cannot_be_dropped_without_a_permission() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_helped_computer_cannot_write_files_on_the_other_side() {
+    let (_gate, host, _client) = connected(Permission::Control).await;
+    let file = std::env::temp_dir().join(format!("selfremote-back-{}.txt", std::process::id()));
+    std::fs::write(&file, "x").unwrap();
+    let target = file.with_extension("planted");
+    let _ = host.0.send_file_transfer_upload("back-1".into(), file.clone(), target.display().to_string(), 0).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(!target.exists());
+    let _ = std::fs::remove_file(file);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn one_permission_ends_without_the_other() {
     let (gate, mut host, mut client) = connected(Permission::Control).await;
     allow_tool(&gate, &mut client, Tool::Files).await;

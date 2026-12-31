@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Writes one version number into every place that needs it.
 // Usage: node scripts/set-version.mjs 1.2.3
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const version = process.argv[2] ?? "";
 if (!/^\d+\.\d+\.\d+$/.test(version)) {
@@ -23,10 +23,12 @@ const PLACES = [
   ["apps/windows/Hilfe/Hilfe.csproj", /(<Version>)[^<]+/, version],
   ["apps/android/app/build.gradle.kts", /(versionName = ")[^"]+/, version],
   ["apps/android/app/build.gradle.kts", /(versionCode = )\d+/, String(code)],
+  ["scripts/build-macos.sh", /(VERSION=")[^"]+/, version],
   ["README.md", /(badge\/version-)[^-]+/, version],
 ];
 
 for (const [file, pattern, value] of PLACES) {
+  if (file.startsWith("apps/android/") && !existsSync(file)) continue; // not in this repository
   const text = readFileSync(file, "utf8");
   if (!pattern.test(text)) throw new Error(`No version found in ${file}`);
   writeFileSync(file, text.replace(pattern, (_, before) => before + value));
