@@ -9,7 +9,7 @@ import { pipeline } from "node:stream/promises";
 import { loadFile, sendFile } from "./files.js";
 import { TOKEN } from "./links.js";
 import { LANGUAGES, pickLanguage, TEXTS } from "./page-texts.js";
-import { BLOCK_LEN, programAddress, programInfo, serverBlock } from "./server-block.js";
+import { changes, programAddress, programInfo, serverBlock } from "./server-block.js";
 
 const PROGRAMS = {
   windows: { file: "SelfRemote-Hilfe.exe", type: "application/octet-stream", name: "Windows" },
@@ -34,8 +34,14 @@ const ASSETS = ["page.css", "base.css", "logo.png", "favicon.png",
   "fonts/Orbitron.ttf", "fonts/Exo2.ttf", "fonts/IBMPlexMono-Medium.ttf"];
 
 /** The file with this server in it. Never more than announced, even if the file is replaced meanwhile. */
-async function* contents(path, { size, at, block }) {
-  const parts = block ? [[0, at], block, [at + BLOCK_LEN, size]] : [[0, size]];
+async function* contents(path, size, written) {
+  const parts = [];
+  let from = 0;
+  for (const [at, bytes] of written) {
+    parts.push([from, at], bytes);
+    from = at + bytes.length;
+  }
+  parts.push([from, size]);
   for (const part of parts) {
     if (Buffer.isBuffer(part)) {
       yield part;
@@ -138,7 +144,7 @@ export function createDownloadPage({ store, root, links, folder, web }) {
       clearTimeout(tooLong);
     });
     const block = info.address ? serverBlock(info.address, root.key()) : null;
-    const source = Readable.from(contents(join(folder, file), { ...info, block }), { objectMode: false });
+    const source = Readable.from(contents(join(folder, file), info.size, block ? changes(info, block) : []), { objectMode: false });
     pipeline(source, reply, { signal }).catch(() => {}); // the caller went away, `close` tells the rest
     return true;
   }

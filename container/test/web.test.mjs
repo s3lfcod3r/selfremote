@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
+import { crc32 } from "node:zlib";
 import { WebSocket } from "ws";
 import { readList } from "../src/access.js";
 import { cleanAddress } from "../src/address-check.js";
@@ -401,6 +402,47 @@ test("an app gets the server too and stays signed", async () => {
   } finally {
     rmSync(path);
     await post("address", { address: "" });
+  }
+});
+
+/** A zip with the app of the Mac, as small as possible. */
+function fakeMac(block) {
+  const files = [["SelfRemote-Hilfe.app/Contents/Info.plist", Buffer.from("info")], ["SelfRemote-Hilfe.app/Contents/Resources/en.lproj/locversion.plist", block]];
+  const [bodies, list] = [[], []];
+  let at = 0;
+  for (const [name, data] of files) {
+    const numbers = Buffer.alloc(26);
+    numbers.writeUInt16LE(20, 0);
+    numbers.writeUInt32LE(crc32(data), 10);
+    numbers.writeUInt32LE(data.length, 14);
+    numbers.writeUInt32LE(data.length, 18);
+    numbers.writeUInt16LE(name.length, 22);
+    const local = Buffer.concat([Buffer.from("PK\x03\x04", "latin1"), numbers, Buffer.from(name), data]);
+    const place = Buffer.alloc(14);
+    place.writeUInt32LE(at, 10);
+    list.push(Buffer.from("PK\x01\x02\x14\x00", "latin1"), numbers, place, Buffer.from(name));
+    bodies.push(local);
+    at += local.length;
+  }
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50);
+  end.writeUInt32LE(Buffer.concat(list).length, 12);
+  end.writeUInt32LE(at, 16);
+  end.writeUInt16LE(576, 20);
+  return Buffer.concat([...bodies, ...list, end, Buffer.from("SELFREMOTE-VERSION-1\n1.4.0\n".padEnd(576), "latin1")]);
+}
+
+test("the zip for the Mac gets the server and right checksums", async () => {
+  const path = join(folder, "programs", "SelfRemote-Hilfe-Mac.zip");
+  writeFileSync(path, fakeMac(serverBlock()));
+  await post("page", { on: true, title: "", text: "" });
+  try {
+    const answer = await fetch(`${open}/download/mac`);
+    assert.match(answer.headers.get("content-disposition"), /"SelfRemote-Hilfe-Mac-1\.4\.0\.zip"/);
+    assert.deepEqual(Buffer.from(await answer.arrayBuffer()), fakeMac(serverBlock(open, (await state()).root)));
+  } finally {
+    rmSync(path);
+    await post("page", { on: false, title: "", text: "" });
   }
 });
 

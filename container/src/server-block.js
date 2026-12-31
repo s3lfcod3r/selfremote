@@ -1,11 +1,13 @@
 // The place in a program where this server puts its address and public key on
-// the way out: the end of a Windows program, or the room in an app, see
-// apk-block.js. Programs without the place belong to a fixed server and stay as they are.
+// the way out: the end of a program for Windows or Linux, the room in an app, see
+// apk-block.js, or a file inside the zip for the Mac, see zip-block.js. Programs without the place belong to a fixed server and stay as they are.
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { isIPv4 } from "node:net";
+import { crc32 } from "node:zlib";
 import { findRoom } from "./apk-block.js";
 import { parseNetworks, PRIVATE_NETWORKS } from "./client-address.js";
 import { programVersion } from "./program-version.js";
+import { findZipPlace } from "./zip-block.js";
 
 export const BLOCK_LEN = 512;
 const MARK = "SELFREMOTE-SERVER-1\n";
@@ -39,15 +41,23 @@ export function programInfo(path) {
       if (readSync(file, bytes, 0, length, position) !== length) throw new Error("the file is too short");
       return bytes;
     };
-    const room = findRoom(read, info.size);
-    const at = room ? room.at : info.size - BLOCK_LEN;
+    const zip = findZipPlace(read, info.size, BLOCK_LEN);
+    const room = zip ? null : findRoom(read, info.size);
+    const at = (zip ?? room)?.at ?? info.size - BLOCK_LEN;
     const hasPlace = at >= 0 && (!room || room.length === BLOCK_LEN) && read(MARK.length, at).toString("latin1") === MARK;
-    return { size: info.size, version: versionOf(path, info, read), at: hasPlace ? at : null };
+    return { size: info.size, version: versionOf(path, info, read), at: hasPlace ? at : null, sums: zip?.sums ?? [] };
   } catch {
     return null;
   } finally {
     if (file !== undefined) closeSync(file);
   }
+}
+
+/** What is written over the file on its way out, in the order of the file: [position, bytes]. */
+export function changes({ at, sums }, block) {
+  const sum = Buffer.alloc(4);
+  sum.writeUInt32LE(crc32(block));
+  return [[at, block], ...sums.map((place) => [place, sum])].sort(([a], [b]) => a - b);
 }
 
 /**
