@@ -228,8 +228,12 @@ async function searchWorks() {
   await browser.run(page.listen, { relayOnly: false });
   await browser.run(page.call, number);
   await until("the open session", async () => (await numbers()).isOpen, 30_000);
-  await browser.run(page.drop, `${token}-open.txt`).catch(() => {});
-  const found = await maybe(() => foundFiles(token, join(folder, "chrome")).find((path) => path.endsWith("-open.txt")), 8000);
+  let found = null;
+  // The first one only makes the program ask, the stand-in then says yes.
+  for (let round = 0; round < 3 && !found; round++) {
+    await browser.run(page.drop, `${token}-open.txt`).catch(() => {});
+    found = await maybe(() => foundFiles(token, join(folder, "chrome")).find((path) => path.endsWith("-open.txt")), 5000);
+  }
   check("counter-check: a program without this protection would have got the file, and the search finds it", found);
   await browser.run(page.press, "[data-s=end]");
   await stop(host);
@@ -241,7 +245,7 @@ async function panels() {
   await browser.run(page.press, "[data-s=files]");
   check("the page says that files are closed", await isRefused("gibt diesen Ordner nicht frei"));
   await browser.run(page.press, "[data-s=terminal]");
-  check("the page says that the command line is closed", await isRefused("gibt die Befehlszeile nicht frei"));
+  check("the page says that the command line is closed", await isRefused("Die Befehlszeile ist dort nicht erlaubt"));
   await browser.picture(join(pictures, "browser-files-and-command-line-closed.png"));
   await browser.run(page.press, "[data-s=files]");
   await browser.run(page.press, "[data-s=terminal]");

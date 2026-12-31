@@ -31,7 +31,12 @@ const token = `srtest${Math.random().toString(36).slice(2, 10)}`;
 const { desk, start, stop, stopAll, program, choosePath } = hands({ tools, logs: folder, pictures });
 const server = await startServer(join(folder, "server"));
 const support = join(homedir(), "Library/Application Support/SelfRemote-Admin");
-const ownFolder = join(support, new URL(server.address).host.replace(/[^\w.-]/g, "_"));
+const ownFolder = join(support, new URL(server.address).hostname.replace(/[^\w.-]/g, "_"));
+// Two windows need room side by side. Only a computer that was made for this test gets another resolution.
+if (process.env.GITHUB_ACTIONS) {
+  desk("wide", 1400);
+  await pause(3000);
+}
 const screen = desk("screen");
 let admin = null;
 let help = null;

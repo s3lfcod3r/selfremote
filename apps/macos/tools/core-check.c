@@ -44,6 +44,8 @@ static void say_yes(SelfRemoteRuntime *runtime) {
     for (int i = 0; i < 2 * TRIES; i++) {
         uint64_t status = selfremote_help_status(runtime);
         if ((status & 3) == ASKING) selfremote_help_answer(runtime, (uint32_t)(status >> 32), VIEW_AND_CONTROL);
+        // Does nothing as long as nobody asks for files.
+        selfremote_help_set_tool(runtime, 1, true);
         if ((status & 3) == OVER) return;
         usleep(PAUSE_US);
     }

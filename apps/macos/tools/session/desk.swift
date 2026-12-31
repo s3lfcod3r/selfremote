@@ -1,6 +1,6 @@
 // Hands and eyes of the session test on the Mac: finds and clicks buttons like a person, and opens a window that
 // writes down what reaches it. Only for tests, never part of the program.
-//   desk rights | screen | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch|field <text> | window <pid> | stage <log>
+//   desk rights | screen | wide <width> | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch|field <text> | window <pid> | stage <log>
 //   desk tap <x> <y> [2] | type <text> [pid] | key <code> [command|shift|option|control ...] | place <pid> <text>
 //   desk move <pid> <x> <y> [<width> <height>] | colour <pid> <x> <y>
 import AppKit
@@ -13,6 +13,18 @@ func say(_ value: Any) {
 
 func box(_ rect: CGRect) -> [String: Double] {
     ["x": Double(rect.minX), "y": Double(rect.minY), "width": Double(rect.width), "height": Double(rect.height)]
+}
+
+/// Room for two windows side by side, until the person logs out. Changes nothing when the screen is wide enough or cannot.
+func widen(to width: Int) {
+    let screen = CGMainDisplayID()
+    guard CGDisplayBounds(screen).width < CGFloat(width), let all = CGDisplayCopyAllDisplayModes(screen, nil) as? [CGDisplayMode] else { return }
+    let fitting = all.filter { $0.width >= width && $0.height >= 768 && $0.isUsableForDesktopGUI() }
+    guard let mode = fitting.min(by: { $0.width * $0.height < $1.width * $1.height }) else { return }
+    var change: CGDisplayConfigRef?
+    guard CGBeginDisplayConfiguration(&change) == .success else { return }
+    CGConfigureDisplayWithDisplayMode(change, screen, mode, nil)
+    CGCompleteDisplayConfiguration(change, .forSession)
 }
 
 // MARK: - Reading a window through accessibility
@@ -292,6 +304,9 @@ switch words.first ?? "" {
 case "rights":
     say(["screen": CGPreflightScreenCaptureAccess(), "input": AXIsProcessTrusted()])
 case "screen":
+    say(box(CGDisplayBounds(CGMainDisplayID())))
+case "wide" where words.count == 2:
+    widen(to: Int(words[1])!)
     say(box(CGDisplayBounds(CGMainDisplayID())))
 case "mouse":
     let at = CGEvent(source: nil)?.location ?? .zero

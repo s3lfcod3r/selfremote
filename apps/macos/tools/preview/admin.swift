@@ -105,11 +105,12 @@ final class Gallery: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// The core only takes a key that can exist, so this is a well-known one.
     /// A session needs one, but nothing here ever connects. The server does not exist.
     private func makeCore() -> AdminCore? {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfremote-gallery-\(UUID().uuidString)")
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let block = "SELFREMOTE-SERVER-1\nhttps://\(Self.server)\n\(String(repeating: "ab", count: 32))\n"
+        let block = "SELFREMOTE-SERVER-1\nhttps://\(Self.server)\n58\(String(repeating: "66", count: 31))\n"
         guard let server = ServerBlock.parse(Data(block.padding(toLength: ServerBlock.length, withPad: " ", startingAt: 0).utf8)),
               AdminCore.use(server: server, folder: folder) else { return nil }
         return AdminCore(folder: folder)
