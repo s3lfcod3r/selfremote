@@ -321,6 +321,10 @@ int32_t selfremote_send_text_commit(
 /// Send a request for a keyframe (Client -> Host).
 int32_t selfremote_request_keyframe(SelfRemoteRuntime *rt, uint32_t window_id);
 
+/// Ask the other computer whether this side may use mouse and keyboard there (Client -> Host).
+/// The answer arrives as the control event {"type":"host_state","can_control":true}.
+int32_t selfremote_ask_host_state(SelfRemoteRuntime *rt);
+
 /// Send cursor shape update (Host -> Client).
 int32_t selfremote_send_cursor_update(
     SelfRemoteRuntime *rt,

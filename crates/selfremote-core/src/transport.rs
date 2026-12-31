@@ -3039,7 +3039,11 @@ fn spawn_session_loops(
                             if let Some(w) = waiter {
                                 let _ = w.send(resp.clone());
                             }
-                            continue;
+                            // Number 0 belongs to nobody who waits: it answers `selfremote_ask_host_state`.
+                            // A help program never asks, so nothing changes there.
+                            if resp.probe_id != 0 || consent_for_rx.is_some() {
+                                continue;
+                            }
                         }
                         _ => {}
                     }

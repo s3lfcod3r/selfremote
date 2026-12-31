@@ -1195,6 +1195,10 @@ enum ControlEventJson {
     Voice {
         data_b64: String,
     },
+    /// Answer to `selfremote_ask_host_state`.
+    HostState {
+        can_control: bool,
+    },
     Other {
         debug: String,
     },
@@ -1529,6 +1533,9 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
         },
         Some(pb::control_envelope::Payload::Voice(voice)) => ControlEventJson::Voice {
             data_b64: BASE64_STD.encode(&voice.data),
+        },
+        Some(pb::control_envelope::Payload::DiagProbeResp(r)) => ControlEventJson::HostState {
+            can_control: r.has_input_permission,
         },
         other => ControlEventJson::Other {
             debug: format!("{other:?}"),
@@ -5899,6 +5906,19 @@ pub unsafe extern "C" fn selfremote_send_text_commit(
     )
 }
 
+/// Asks the other computer whether this side may use mouse and keyboard there.
+/// The answer comes as the control event `host_state`.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_ask_host_state(rt: *mut SelfRemoteRuntime) -> i32 {
+    if rt.is_null() {
+        return -1;
+    }
+    send_control_async(
+        &*rt,
+        pb::control_envelope::Payload::DiagProbeReq(pb::DiagProbeRequest::default()),
+    )
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn selfremote_request_keyframe(rt: *mut SelfRemoteRuntime, window_id: u32) -> i32 {
     if rt.is_null() {
@@ -6835,6 +6855,24 @@ mod tests {
     use std::any::Any;
     use std::sync::{mpsc as std_mpsc, LazyLock};
     use std::time::Duration;
+
+    #[test]
+    fn host_state_tells_only_whether_control_is_allowed() {
+        for allowed in [true, false] {
+            let answer = pb::ControlEnvelope {
+                seq: 1,
+                payload: Some(pb::control_envelope::Payload::DiagProbeResp(pb::DiagProbeResponse {
+                    has_input_permission: allowed,
+                    ..Default::default()
+                })),
+            };
+            assert_eq!(
+                envelope_to_json(&answer),
+                format!(r#"{{"type":"host_state","can_control":{allowed}}}"#)
+            );
+        }
+        assert_eq!(unsafe { selfremote_ask_host_state(std::ptr::null_mut()) }, -1);
+    }
 
     #[test]
     fn cold_reconnect_only_shortens_a_recent_matching_relay_dial() {
