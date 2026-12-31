@@ -2,7 +2,12 @@
 //   core-check <address> <root>
 //   core-check <address> <root> <folder>    only for the session test: says yes to everybody and lets files that are
 //                                           meant for a window into the folder. Shows that the test would notice one.
+//   core-check <address> <root> <folder> <events>    stands in for a computer that is helped: writes down what the
+//                                           admin program sends and offers the folder and a command line. The test
+//                                           answers its questions with letters: f yes to files, F no, t and T for
+//                                           the command line, q ends.
 #include "selfremote_core.h"
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,6 +18,20 @@ enum { TRIES = 300, PAUSE_US = 100000, NETWORK_REACHABLE = 1, ASKING = 1, OVER =
 static void ignore(void *context, const char *text) {
     (void)context;
     (void)text;
+}
+
+static FILE *events;
+static volatile int has_copied;
+
+// One line for every event, as the core hands it over.
+static void write_down(void *context, const char *text) {
+    (void)context;
+    fprintf(events, "%s\n", text);
+    fflush(events);
+    // Something is copied over there, so there is something new for the other side.
+    if (strstr(text, "\"type\":\"key\"") && strstr(text, "\"key_code\":8,") && strstr(text, "\"is_down\":true")) {
+        has_copied = 1;
+    }
 }
 
 static int stop(const char *problem) {
@@ -30,10 +49,28 @@ static void say_yes(SelfRemoteRuntime *runtime) {
     }
 }
 
+static void obey(SelfRemoteRuntime *runtime) {
+    fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
+    for (;;) {
+        uint64_t status = selfremote_help_status(runtime);
+        if ((status & 3) == ASKING) selfremote_help_answer(runtime, (uint32_t)(status >> 32), VIEW_AND_CONTROL);
+        if (has_copied) {
+            has_copied = 0;
+            selfremote_send_clipboard_text(runtime, "from-core-check", "von dort \xc3\xa4\xc3\xb6\xc3\xbc");
+        }
+        char letter = 0;
+        ssize_t got = read(STDIN_FILENO, &letter, 1);
+        if (got == 0 || letter == 'q') return;
+        if (letter == 'f' || letter == 'F') selfremote_help_set_tool(runtime, 1, letter == 'f');
+        if (letter == 't' || letter == 'T') selfremote_help_set_tool(runtime, 2, letter == 't');
+        usleep(PAUSE_US);
+    }
+}
+
 int main(int count, char **words) {
     char pin[32] = {0};
-    if (count != 3 && count != 4) return stop("needs address and root");
-    const char *folder = count == 4 ? words[3] : "/dev/null";
+    if (count < 3 || count > 5) return stop("needs address and root");
+    const char *folder = count > 3 ? words[3] : "/dev/null";
     if (selfremote_set_app_dirs(folder, folder) != 0) return stop("the folders were not taken");
     if (selfremote_help_runtime_create() != NULL) return stop("a runtime without a server");
     if (selfremote_help_set_server("https://user@help.example.net", words[2]) != 0) return stop("a bad address was taken");
@@ -42,8 +79,11 @@ int main(int count, char **words) {
 
     SelfRemoteRuntime *runtime = selfremote_help_runtime_create();
     if (runtime == NULL) return stop("no runtime");
-    if (selfremote_set_remote_tool_policy(runtime, false, false, "") != 0) return stop("files and command line are not closed");
-    if (selfremote_start_host(runtime, 1, pin, sizeof pin, ignore, NULL, ignore, NULL) == 0) return stop("the host did not start");
+    // Even an offered tool stays shut until somebody says yes.
+    int offers = count == 5;
+    if (selfremote_set_remote_tool_policy(runtime, offers, offers, offers ? folder : "") != 0) return stop("the tools were not set");
+    if (offers && (events = fopen(words[4], "w")) == NULL) return stop("the events cannot be written");
+    if (selfremote_start_host(runtime, 1, pin, sizeof pin, offers ? write_down : ignore, NULL, ignore, NULL) == 0) return stop("the host did not start");
 
     uint64_t status = 0;
     for (int i = 0; i < TRIES; i++) {
@@ -61,7 +101,7 @@ int main(int count, char **words) {
     puts("core-check: reachable, nothing open");
     fflush(stdout);
     // Time for the test to look at the server.
-    if (count == 4) say_yes(runtime); else sleep(2);
+    if (offers) obey(runtime); else if (count == 4) say_yes(runtime); else sleep(2);
     selfremote_stop_host(runtime);
     selfremote_runtime_destroy(runtime);
     return 0;

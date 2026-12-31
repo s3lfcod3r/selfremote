@@ -1,0 +1,173 @@
+// Shows every page of the admin program with made-up values and takes a picture of each. scripts/build-macos.sh puts
+// this file in the place of Sources/Admin/main.swift in a copy, so the program itself needs no switch for it.
+//   SelfRemote-Admin <folder> [-AppleLanguages "(de)"]
+import AdminLogic
+import AppKit
+import HelpLogic
+import SelfLook
+
+@MainActor
+final class Gallery: NSObject, NSApplicationDelegate {
+    static let shared = Gallery()
+
+    private static let server = "help.example.net"
+    private static let settle: UInt64 = 600_000_000
+    private static let deviceKey = String(repeating: "0123456789abcdef", count: 4)
+    private static let devices = [
+        SavedDevice(id: "111222333", name: Texts.isGerman ? "Büro" : "Office", number: "111222333"),
+        SavedDevice(id: "444555666", name: "Laptop", number: "444555666"),
+    ]
+    private static let places = [
+        RemotePlace(label: "home", path: "/home/test", kind: "home"),
+        RemotePlace(label: "Desktop", path: "/home/test/Desktop", kind: "desktop"),
+        RemotePlace(label: "Documents", path: "/home/test/Documents", kind: "documents"),
+    ]
+
+    private typealias Home = (name: String, fill: @MainActor (AdminModel) -> Void)
+    private typealias Session = (name: String, fill: @MainActor (AdminSession) -> Void)
+
+    private static func result(_ refusal: Refusal) -> AdminModel.Page {
+        let (title, text) = Texts.refusal(refusal)
+        return .result(title: title, text: text, canRepeat: true)
+    }
+
+    private static let homes: [Home] = [
+        ("01-no-server", { $0.page = .noServer }),
+        ("02-no-place", { $0.page = .storage }),
+        ("03-locked", { $0.page = .locked }),
+        ("04-locked-copied", { $0.page = .locked; $0.hasCopied = true }),
+        ("05-locked-wrong-file", { $0.page = .locked; $0.keyNote = Texts.keyOtherDevice }),
+        ("06-home-empty", { _ in }),
+        ("07-home-computers", { $0.devices = devices; $0.online = ["111222333"]; $0.number = "123456789" }),
+        ("08-home-adding", { $0.devices = devices; $0.online = []; $0.isAdding = true; $0.newName = "Test" }),
+        ("09-home-list-broken", { $0.bookNote = Texts.bookBroken }),
+        ("10-calling", { $0.page = .calling; $0.callName = "123 456 789" }),
+        ("11-waiting", { $0.page = .calling; $0.callName = "123 456 789"; $0.isWaiting = true }),
+        ("12-declined", { $0.page = result(.declined) }),
+        ("13-no-answer", { $0.page = result(.noReply) }),
+        ("14-unknown-number", { $0.page = result(.unknownNumber) }),
+        ("15-unreachable", { $0.page = result(.unreachable) }),
+        ("16-ended", { $0.page = .result(title: Texts.endedTitle, text: Texts.lostText, canRepeat: true) }),
+        ("17-log-saved", { $0.logState = .saved }),
+    ]
+
+    private static let sessions: [Session] = [
+        ("20-session-waiting", { $0.hasPicture = false }),
+        ("21-session", { _ in }),
+        ("22-session-view-only", { $0.canControl = false }),
+        ("23-session-interrupted", { $0.stage = .resuming }),
+        ("24-files-asking", { $0.files.isOpen = true; $0.files.note = .asking }),
+        ("25-files-denied", { $0.files.isOpen = true; $0.files.note = .denied }),
+        ("26-files-places", { $0.files.isOpen = true; $0.files.places = places }),
+        ("27-files-folder", { session in
+            session.files.isOpen = true
+            session.files.places = places
+            session.files.folder = listing
+            session.files.chosen = ["/home/test/b.txt"]
+            session.files.jobs = [FileJob(id: "1", name: "Bild.png", done: 40, total: 100)]
+        }),
+        ("28-terminal-asking", { $0.terminal.isOpen = true; $0.terminal.note = .asking }),
+        ("29-terminal", { session in
+            session.terminal.isOpen = true
+            var screen = TerminalScreen(cols: 80, rows: 12)
+            screen.feed(Data("test@example:~$ \u{1B}[32mls\u{1B}[0m\r\nBilder  Dokumente  notiz.txt\r\ntest@example:~$ ".utf8))
+            session.terminal.screen = screen
+        }),
+    ]
+
+    private static var listing: RemoteListing {
+        var listing = RemoteListing()
+        listing.path = "/home/test"
+        listing.parentPath = "/home"
+        listing.entries = [
+            RemoteEntry(name: "Bilder", path: "/home/test/Bilder", isDir: true),
+            RemoteEntry(name: "a.txt", path: "/home/test/a.txt", isDir: false, size: 1200),
+            RemoteEntry(name: "b.txt", path: "/home/test/b.txt", isDir: false, size: 3_400_000),
+        ]
+        return listing
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Task {
+            guard let core = makeCore() else {
+                print("the core did not start")
+                exit(1)
+            }
+            var missing = 0
+            for (look, name) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                NSApp.appearance = NSAppearance(named: name)
+                for page in Self.homes { if await !show(page, look) { missing += 1 } }
+                for page in Self.sessions { if await !show(page, look, core) { missing += 1 } }
+            }
+            let all = (Self.homes.count + Self.sessions.count) * 2
+            print("pictures: \(all - missing) of \(all)")
+            exit(missing == 0 ? 0 : 1)
+        }
+    }
+
+    /// A session needs one, but nothing here ever connects. The server does not exist.
+    private func makeCore() -> AdminCore? {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("selfremote-gallery-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let block = "SELFREMOTE-SERVER-1\nhttps://\(Self.server)\n\(String(repeating: "ab", count: 32))\n"
+        guard let server = ServerBlock.parse(Data(block.padding(toLength: ServerBlock.length, withPad: " ", startingAt: 0).utf8)),
+              AdminCore.use(server: server, folder: folder) else { return nil }
+        return AdminCore(folder: folder)
+    }
+
+    private func show(_ page: Home, _ look: String) async -> Bool {
+        let model = AdminModel()
+        model.server = Self.server
+        model.deviceKey = Self.deviceKey
+        page.fill(model)
+        let window = HomeWindow(model: model)
+        window.open()
+        return await withPicture(page.name, look, keep: window)
+    }
+
+    private func show(_ page: Session, _ look: String, _ core: AdminCore) async -> Bool {
+        let session = AdminSession(core: core, number: "123456789", name: Texts.isGerman ? "Büro" : "Office")
+        session.stage = .open
+        session.way = .direct
+        session.hasPicture = true
+        session.pictureSize = CGSize(width: 1920, height: 1080)
+        session.numbers = AdminSession.Numbers(seconds: 83, fps: 60, kbps: 9000, rtt: 12)
+        page.fill(session)
+        let saver = LogSaver(title: Texts.saveLog, program: "admin-mac", version: Texts.version, isGerman: Texts.isGerman)
+        let window = SessionWindow(session: session, logSaver: saver)
+        window.open()
+        return await withPicture(page.name, look, keep: window)
+    }
+
+    private func withPicture(_ name: String, _ look: String, keep: AnyObject) async -> Bool {
+        try? await Task.sleep(nanoseconds: Self.settle)
+        guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
+        defer { shown.orderOut(nil) }
+        let file = "\(CommandLine.arguments[1])/admin-\(Texts.isGerman ? "de" : "en")-\(look)-\(name).png"
+        return withExtendedLifetime(keep) { photograph(shown, file) || draw(shown, file) }
+    }
+
+    private func photograph(_ window: NSWindow, _ file: String) -> Bool {
+        let camera = Process()
+        camera.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        camera.arguments = ["-x", "-o", "-l\(window.windowNumber)", file]
+        guard (try? camera.run()) != nil else { return false }
+        camera.waitUntilExit()
+        return camera.terminationStatus == 0 && FileManager.default.fileExists(atPath: file)
+    }
+
+    /// Without the permission for the screen the window can still draw itself.
+    private func draw(_ window: NSWindow, _ file: String) -> Bool {
+        guard let view = window.contentView, let picture = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: picture)
+        guard let data = picture.representation(using: .png, properties: [:]) else { return false }
+        return (try? data.write(to: URL(fileURLWithPath: file))) != nil
+    }
+}
+
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.delegate = Gallery.shared
+    app.setActivationPolicy(.regular)
+    app.run()
+}

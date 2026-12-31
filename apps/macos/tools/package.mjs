@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Finishes and checks SelfRemote-Hilfe-Mac.zip.
+// Finishes and checks SelfRemote-Hilfe-Mac.zip and SelfRemote-Admin-Mac.zip.
 //   node package.mjs finish <zip> <version>          writes the version into the comment, then checks
 //   node package.mjs fill <zip> <address> <root>     what a server does while somebody downloads
 //   node package.mjs empty <file>                    an empty block
@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { BLOCK_LEN, serverBlock } from "../../../container/src/server-block.js";
 
-const PLACE = "SelfRemote-Hilfe.app/Contents/Resources/en.lproj/locversion.plist";
+const PLACE = /^SelfRemote-(Hilfe|Admin)\.app\/Contents\/Resources\/en\.lproj\/locversion\.plist$/;
 const VERSION_LEN = 64;
 const COMMENT_LEN = VERSION_LEN + BLOCK_LEN;
 const END_LEN = 22;
@@ -41,7 +41,7 @@ function entries(zip, end) {
 function findBlock(zip, commentLength = COMMENT_LEN) {
   const end = zip.length - END_LEN - commentLength;
   check(end > 0 && zip.readUInt32LE(end) === END && zip.readUInt16LE(end + 20) === commentLength, "the end of the zip is wrong");
-  const found = entries(zip, end).filter((entry) => entry.name === PLACE);
+  const found = entries(zip, end).filter((entry) => PLACE.test(entry.name));
   check(found.length === 1, "the place for the server is missing");
   const [{ at, local, flags, method, packed, size, crc }] = found;
   check(method === 0 && packed === BLOCK_LEN && size === BLOCK_LEN, "the place for the server is packed or has another size");

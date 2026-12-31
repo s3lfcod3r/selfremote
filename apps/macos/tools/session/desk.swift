@@ -1,6 +1,8 @@
 // Hands and eyes of the session test on the Mac: finds and clicks buttons like a person, and opens a window that
 // writes down what reaches it. Only for tests, never part of the program.
-//   desk rights | screen | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch <text> | window <pid> | stage <log>
+//   desk rights | screen | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch|field <text> | window <pid> | stage <log>
+//   desk tap <x> <y> [2] | type <text> [pid] | key <code> [command|shift|option|control ...] | place <pid> <text>
+//   desk move <pid> <x> <y> [<width> <height>] | colour <pid> <x> <y>
 import AppKit
 import ApplicationServices
 
@@ -55,7 +57,7 @@ func allTexts(_ element: AXUIElement) -> [String] {
 func windows(_ pid: pid_t) -> [AXUIElement] { children(AXUIElementCreateApplication(pid), kAXWindowsAttribute) }
 
 func find(_ pid: pid_t, kind: String, text: String) -> CGRect? {
-    let roles = kind == "switch" ? ["AXCheckBox", "AXSwitch", "AXToggle"] : ["AXButton", "AXRadioButton"]
+    let roles = ["switch": ["AXCheckBox", "AXSwitch", "AXToggle"], "field": ["AXTextField"]][kind] ?? ["AXButton", "AXRadioButton"]
     var exact: CGRect?
     var similar: CGRect?
     for window in windows(pid) {
@@ -71,15 +73,54 @@ func find(_ pid: pid_t, kind: String, text: String) -> CGRect? {
     return exact ?? similar
 }
 
+/// Where something with this name is, whatever kind it is.
+func place(_ pid: pid_t, _ text: String) -> CGRect? {
+    var found: CGRect?
+    for window in windows(pid) {
+        walk(window) { element in
+            guard found == nil, ownTexts(element).contains(where: { $0.hasPrefix(text) }) else { return }
+            found = frame(element)
+        }
+    }
+    return found
+}
+
+func move(_ pid: pid_t, to origin: CGPoint, size: CGSize?) {
+    var corner = origin
+    guard let window = windows(pid).first, let place = AXValueCreate(.cgPoint, &corner) else { return }
+    AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, place)
+    guard var wanted = size, let value = AXValueCreate(.cgSize, &wanted) else { return }
+    AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, value)
+}
+
 /// The largest window of a program, for a picture of it.
-func windowNumber(_ pid: pid_t) -> Int? {
+func windowOf(_ pid: pid_t) -> (number: Int, frame: CGRect)? {
     let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
     func area(_ window: [String: Any]) -> Double {
         let bounds = window[kCGWindowBounds as String] as? [String: Double] ?? [:]
         return (bounds["Width"] ?? 0) * (bounds["Height"] ?? 0)
     }
-    return list.filter { $0[kCGWindowOwnerPID as String] as? Int == Int(pid) }
-        .max { area($0) < area($1) }?[kCGWindowNumber as String] as? Int
+    guard let largest = list.filter({ $0[kCGWindowOwnerPID as String] as? Int == Int(pid) }).max(by: { area($0) < area($1) }),
+          let number = largest[kCGWindowNumber as String] as? Int, let bounds = largest[kCGWindowBounds as String] as? [String: Double]
+    else { return nil }
+    return (number, CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0))
+}
+
+/// What a window shows at a point of the screen, also when something else is in front of it.
+func colour(_ pid: pid_t, at point: CGPoint) -> [Int]? {
+    guard let window = windowOf(pid), window.frame.contains(point) else { return nil }
+    let file = NSTemporaryDirectory() + "desk-\(ProcessInfo.processInfo.processIdentifier).png"
+    defer { try? FileManager.default.removeItem(atPath: file) }
+    let camera = Process()
+    camera.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+    camera.arguments = ["-x", "-o", "-l\(window.number)", file]
+    guard (try? camera.run()) != nil else { return nil }
+    camera.waitUntilExit()
+    guard let data = FileManager.default.contents(atPath: file), let picture = NSBitmapImageRep(data: data) else { return nil }
+    let x = Int((point.x - window.frame.minX) / window.frame.width * CGFloat(picture.pixelsWide))
+    let y = Int((point.y - window.frame.minY) / window.frame.height * CGFloat(picture.pixelsHigh))
+    guard let seen = picture.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return nil }
+    return [seen.redComponent, seen.greenComponent, seen.blueComponent].map { Int(($0 * 255).rounded()) }
 }
 
 // MARK: - A normal click
@@ -91,10 +132,56 @@ func click(_ point: CGPoint) {
     }
 }
 
-func pressReturn() {
-    for isDown in [true, false] {
-        CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: isDown)?.post(tap: .cghidEventTap)
+/// So short that the other program cannot answer with a click of its own in between.
+func tap(_ point: CGPoint, times: Int) {
+    CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    usleep(300_000)
+    for count in 1...times {
+        for type in [CGEventType.leftMouseDown, .leftMouseUp] {
+            let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+            event?.setIntegerValueField(.mouseEventClickState, value: Int64(count))
+            event?.post(tap: .cghidEventTap)
+        }
+        usleep(80_000)
+    }
+}
+
+/// Letter by letter. With `pid` only that program gets them, wherever the keyboard belongs right now.
+func enter(_ text: String, only pid: pid_t?) {
+    for letter in text {
+        let units = Array(String(letter).utf16)
+        for isDown in [true, false] {
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: isDown) else { continue }
+            event.flags = []
+            event.keyboardSetUnicodeString(stringLength: units.count, unicodeString: units)
+            if let pid { event.postToPid(pid) } else { event.post(tap: .cghidEventTap) }
+            usleep(25_000)
+        }
+    }
+}
+
+let modifierKeys: [String: (code: CGKeyCode, flag: CGEventFlags)] = [
+    "command": (55, .maskCommand), "shift": (56, .maskShift), "option": (58, .maskAlternate), "control": (59, .maskControl),
+]
+
+func key(_ code: CGKeyCode, with names: [String]) {
+    var held: CGEventFlags = []
+    func post(_ code: CGKeyCode, _ isDown: Bool) {
+        let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown)
+        event?.flags = held
+        event?.post(tap: .cghidEventTap)
         usleep(60_000)
+    }
+    let modifiers = names.compactMap { modifierKeys[$0] }
+    for modifier in modifiers {
+        held.insert(modifier.flag)
+        post(modifier.code, true)
+    }
+    post(code, true)
+    post(code, false)
+    for modifier in modifiers.reversed() {
+        held.remove(modifier.flag)
+        post(modifier.code, false)
     }
 }
 
@@ -210,15 +297,28 @@ case "mouse":
     let at = CGEvent(source: nil)?.location ?? .zero
     say([Double(at.x), Double(at.y)])
 case "return":
-    pressReturn()
+    key(36, with: [])
 case "click" where words.count == 3:
     click(CGPoint(x: Double(words[1])!, y: Double(words[2])!))
+case "tap" where words.count >= 3:
+    tap(CGPoint(x: Double(words[1])!, y: Double(words[2])!), times: words.count > 3 ? Int(words[3]) ?? 1 : 1)
+case "type" where words.count >= 2:
+    enter(words[1], only: words.count > 2 ? pid_t(words[2]) : nil)
+case "key" where words.count >= 2:
+    key(CGKeyCode(words[1])!, with: Array(words.dropFirst(2)))
+case "place" where words.count == 3:
+    if let found = place(pid, words[2]) { say(box(found)) } else { say(NSNull()) }
+case "move" where words.count == 4 || words.count == 6:
+    let numbers = words.dropFirst(2).map { Double($0)! }
+    move(pid, to: CGPoint(x: numbers[0], y: numbers[1]), size: numbers.count == 4 ? CGSize(width: numbers[2], height: numbers[3]) : nil)
+case "colour" where words.count == 4:
+    if let seen = colour(pid, at: CGPoint(x: Double(words[2])!, y: Double(words[3])!)) { say(seen) } else { say(NSNull()) }
 case "texts":
     say(windows(pid).flatMap(allTexts))
 case "find" where words.count == 4:
     if let place = find(pid, kind: words[2], text: words[3]) { say(box(place)) } else { say(NSNull()) }
 case "window":
-    if let number = windowNumber(pid) { say(number) } else { say(NSNull()) }
+    if let window = windowOf(pid) { say(window.number) } else { say(NSNull()) }
 case "stage" where words.count == 2:
     guard FileManager.default.createFile(atPath: words[1], contents: nil), let log = FileHandle(forWritingAtPath: words[1]) else { exit(1) }
     MainActor.assumeIsolated {

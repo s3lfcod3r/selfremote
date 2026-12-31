@@ -3,7 +3,7 @@ import CryptoKit
 
 /// Text goes both ways while control is allowed. What was copied before that stays private.
 @MainActor
-final class ClipboardSync {
+public final class ClipboardSync {
     private static let interval = 0.5
     private static let mostBytes = 1024 * 1024
     // Password managers mark what nobody else should see.
@@ -14,9 +14,9 @@ final class ClipboardSync {
     private var timer: Timer?
     private var seen = 0
 
-    init(onText: @escaping (_ text: String, _ hash: String) -> Void) { self.onText = onText }
+    public init(onText: @escaping (_ text: String, _ hash: String) -> Void) { self.onText = onText }
 
-    func start() {
+    public func start() {
         guard timer == nil else { return }
         seen = clipboard.changeCount
         timer = Timer.scheduledTimer(withTimeInterval: Self.interval, repeats: true) { [weak self] _ in
@@ -24,17 +24,24 @@ final class ClipboardSync {
         }
     }
 
-    func stop() {
+    public func stop() {
         timer?.invalidate()
         timer = nil
     }
 
-    func take(_ text: String) {
+    public func take(_ text: String) {
         guard timer != nil, !text.isEmpty, text.utf8.count <= Self.mostBytes else { return }
         clipboard.clearContents()
         clipboard.setString(text, forType: .string)
         // Do not send it back.
         seen = clipboard.changeCount
+    }
+
+    /// For "paste": the other side gets the text now, also one that was copied before the session.
+    public func offer() {
+        seen = clipboard.changeCount
+        guard let text = clipboard.string(forType: .string), !text.isEmpty, text.utf8.count <= Self.mostBytes else { return }
+        send(text)
     }
 
     private func look() {
@@ -43,7 +50,10 @@ final class ClipboardSync {
         let types = clipboard.types ?? []
         guard !types.contains(where: { Self.secret.contains($0) }), let text = clipboard.string(forType: .string),
               !text.isEmpty, text.utf8.count <= Self.mostBytes else { return }
-        let hash = SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
-        onText(text, hash)
+        send(text)
+    }
+
+    private func send(_ text: String) {
+        onText(text, SHA256.hash(data: Data(text.utf8)).map { String(format: "%02x", $0) }.joined())
     }
 }

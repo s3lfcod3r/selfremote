@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.selfremote.admin</string>
+    <key>CFBundleExecutable</key><string>SelfRemote-Admin</string>
+    <key>CFBundleName</key><string>SelfRemote-Admin</string>
+    <key>CFBundleDisplayName</key><string>SelfRemote-Admin</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+    <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+    <key>CFBundleVersion</key><string>@VERSION@</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+    <key>NSSupportsAutomaticTermination</key><false/>
+    <key>NSSupportsSuddenTermination</key><false/>
+    <key>ATSApplicationFontsPath</key><string>Fonts</string>
+    <key>NSHumanReadableCopyright</key><string>SelfRemote, MIT License. Fonts: SIL Open Font License.</string>
+    <!-- Files from the other computer are checked by macOS like downloads. -->
+    <key>LSFileQuarantineEnabled</key><true/>
+    <key>NSLocalNetworkUsageDescription</key><string>If the other computer is in the same network, the connection takes the short way.</string>
+</dict>
+</plist>

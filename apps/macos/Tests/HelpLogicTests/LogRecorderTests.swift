@@ -38,6 +38,22 @@ final class LogRecorderTests: XCTestCase {
         XCTAssertNotNil(log.fileName().range(of: #"^SelfRemote-Protokoll-help-mac-\d{4}-\d\d-\d\d-\d{4}\.txt$"#, options: .regularExpression))
     }
 
+    func testTheAdminProgram() {
+        let log = LogRecorder(zone: zone)
+        let events: [LogEvent] = [
+            .keySaved, .connecting, .asked, .connected, .tool(.files, .asked), .tool(.files, .on), .tool(.terminal, .off),
+            .problem(.noAnswer, code: 0), .ended(.lost),
+        ]
+        events.forEach(log.note)
+        let text = log.text(LogHeader(program: "admin-mac", version: "1.4.0", system: system, isGerman: true))
+        XCTAssertTrue(text.contains("\nprogram: admin-mac 1.4.0\n"))
+        XCTAssertEqual(body(text).map { String($0.dropFirst(24)) }, [
+            "key saved", "connecting", "asked", "connected", "files asked", "files on", "terminal off", "problem no-answer code=0",
+            "ended by=lost",
+        ])
+        XCTAssertTrue(log.fileName(program: "admin-mac").hasPrefix("SelfRemote-Protokoll-admin-mac-"))
+    }
+
     func testKeepsTheLastLines() {
         let log = LogRecorder(zone: zone)
         log.note(.start)
@@ -65,7 +81,8 @@ final class LogRecorderTests: XCTestCase {
         for value in [number, -number, Int.max, Int.min] {
             log.note(.picture(fps: value, width: value, height: value, kbps: value, rtt: value))
             for kind: LogEvent.Problem in [.noServer, .serverRefused, .core, .screenPermission, .accessibility, .captureList,
-                                           .captureStart, .captureStopped, .encoder, .sound, .save] {
+                                           .captureStart, .captureStopped, .encoder, .sound, .save, .key, .storage, .connect, .noAnswer,
+                                           .rateLimit, .decoder] {
                 log.note(.problem(kind, code: value))
             }
             log.note(.server(HelpStatus(bits: UInt64(bitPattern: Int64(value))).network))
@@ -75,6 +92,8 @@ final class LogRecorderTests: XCTestCase {
             let json = try JSONSerialization.data(withJSONObject: ["type": "link_quality", "link_mode": text, "text": text, "bundle_id": text])
             log.note(.way(LinkTier(mode: ControlEvent.decode(json)?.linkMode)))
             files.append(log.text(LogHeader(version: text, system: system, isGerman: true)))
+            files.append(log.text(LogHeader(program: text, version: "1.4.0", system: system, isGerman: true)))
+            files.append(log.fileName(program: text))
         }
         files.append(log.fileName())
         for file in files {

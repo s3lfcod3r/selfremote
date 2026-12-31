@@ -4,14 +4,19 @@ import Foundation
 /// a text, so names, addresses and messages of the system cannot get in by accident.
 public enum LogEvent: Equatable, Sendable {
     public enum Answer: String, Sendable { case no, view, control }
-    /// `helper` is the other side, in a browser or in the admin program.
-    public enum Ending: String, Sendable { case person, menu, helper, timeout }
+    /// `helper` is the other side, in a browser or in the admin program. The admin program says `lost` when the line or the other side is gone.
+    public enum Ending: String, Sendable { case person, menu, helper, timeout, lost }
     public enum Problem: String, Sendable {
         case noServer = "no-server", serverRefused = "server-refused", core
         case screenPermission = "screen-permission", accessibility
         case captureList = "capture-list", captureStart = "capture-start", captureStopped = "capture-stopped"
         case encoder, sound, save
+        // Only the admin program: the certificate, its folder, reaching the other computer, the picture from there.
+        case key, storage, connect, noAnswer = "no-answer", rateLimit = "rate-limit", decoder
     }
+    /// What the other person has to allow first.
+    public enum Tool: String, Sendable { case files, terminal }
+    public enum ToolState: String, Sendable { case asked, on, off }
 
     case start
     case newNumber
@@ -24,6 +29,11 @@ public enum LogEvent: Equatable, Sendable {
     case capture(Bool)
     case picture(fps: Int, width: Int, height: Int, kbps: Int, rtt: Int)
     case ended(Ending)
+    // The side that helps.
+    case keySaved
+    case connecting
+    case connected
+    case tool(Tool, ToolState)
     case problem(Problem, code: Int)
 
     var line: String {
@@ -52,6 +62,10 @@ public enum LogEvent: Equatable, Sendable {
             return "picture fps=\(Self.cut(fps, 999)) size=\(Self.cut(width, 99_999))x\(Self.cut(height, 99_999)) "
                 + "kbps=\(Self.cut(kbps, 999_999)) rtt=\(Self.cut(rtt, 99_999))"
         case .ended(let ending): return "ended by=\(ending.rawValue)"
+        case .keySaved: return "key saved"
+        case .connecting: return "connecting"
+        case .connected: return "connected"
+        case .tool(let tool, let state): return "\(tool.rawValue) \(state.rawValue)"
         case .problem(let kind, let code): return "problem \(kind.rawValue) code=\(Self.safe(code: code))"
         }
     }
@@ -67,12 +81,17 @@ public enum LogEvent: Equatable, Sendable {
 
 /// The first lines of the file.
 public struct LogHeader: Sendable {
+    /// Both programs for the Mac. Another word does not get into the file.
+    static let programs = ["help-mac", "admin-mac"]
+
+    private let program: String
     private let version: String
     private let system: String
     private let language: String
 
     /// `version` comes out of a file that anybody could have changed: only three short numbers are taken.
-    public init(version: String, system: OperatingSystemVersion, isGerman: Bool) {
+    public init(program: String = "help-mac", version: String, system: OperatingSystemVersion, isGerman: Bool) {
+        self.program = Self.known(program)
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
         let isPlain = parts.count == 3 && parts.allSatisfy { part in
             (1...4).contains(part.utf8.count) && part.utf8.allSatisfy { (48...57).contains($0) }
@@ -87,10 +106,12 @@ public struct LogHeader: Sendable {
         language = isGerman ? "de" : "en"
     }
 
+    static func known(_ program: String) -> String { programs.contains(program) ? program : programs[0] }
+
     func text(savedAt date: Date, _ zone: TimeZone) -> String {
         """
         SelfRemote log 1
-        program: help-mac \(version)
+        program: \(program) \(version)
         system: \(system)
         language: \(language)
         saved: \(LogRecorder.stamp(date, "yyyy-MM-dd'T'HH:mm:ssxxx", zone))
@@ -138,7 +159,9 @@ public final class LogRecorder: @unchecked Sendable {
         return header.text(savedAt: clock(), zone) + kept.map { "\(format.string(from: $0.at)) \($0.event.line)\n" }.joined()
     }
 
-    public func fileName() -> String { "SelfRemote-Protokoll-help-mac-\(Self.stamp(clock(), "yyyy-MM-dd-HHmm", zone)).txt" }
+    public func fileName(program: String = "help-mac") -> String {
+        "SelfRemote-Protokoll-\(LogHeader.known(program))-\(Self.stamp(clock(), "yyyy-MM-dd-HHmm", zone)).txt"
+    }
 
     static func stamp(_ date: Date, _ pattern: String, _ zone: TimeZone) -> String { format(pattern, zone).string(from: date) }
 

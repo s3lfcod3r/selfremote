@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Builds build/macos/SelfRemote-Hilfe-Mac.zip on a Mac: the help program for macOS 14 and newer, for both
-# processor types, signed ad hoc. It belongs to nobody until a server writes its address into it.
+# Builds build/macos/SelfRemote-Hilfe-Mac.zip and SelfRemote-Admin-Mac.zip on a Mac: the help program and the
+# program of the person who helps, for macOS 14 and newer and both processor types, signed ad hoc. They belong to
+# nobody until a server writes its address into them.
 #   scripts/build-macos.sh [core|swift|package]    without a word everything
 #   scripts/build-macos.sh tools                   afterwards: what only the tests need, never part of the zip
 # Needs Xcode 16, Rust and Node 24.
@@ -8,10 +9,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VERSION="1.4.0"
-NAME="SelfRemote-Hilfe"
 OUT="$ROOT/build/macos"
-APP="$OUT/$NAME.app"
-ZIP="$OUT/$NAME-Mac.zip"
 MAC="$ROOT/apps/macos"
 PLACE="Contents/Resources/en.lproj/locversion.plist"
 FONTS="$ROOT/apps/windows/Admin/Resources/Fonts"
@@ -19,32 +17,53 @@ CARGO_OUT="${CARGO_TARGET_DIR:-$ROOT/target}"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 STEP="${1:-all}"
 
+# All that differs between the two programs.
+choose() {
+  case "$1" in
+    help) NAME="SelfRemote-Hilfe"; PRODUCT="SelfRemoteHilfe"; ID="com.selfremote.help"; TEXTS="$MAC" ;;
+    admin) NAME="SelfRemote-Admin"; PRODUCT="SelfRemoteAdmin"; ID="com.selfremote.admin"; TEXTS="$MAC/admin" ;;
+  esac
+  APP="$OUT/$NAME.app"
+  ZIP="$OUT/$NAME-Mac.zip"
+}
+
 say() { printf '\n==> %s\n' "$*"; }
 stop() { echo "ERROR: $*" >&2; exit 1; }
 tool() { node "$MAC/tools/package.mjs" "$@"; }
 
-build_core() {
-  say "Core for both processor types"
-  mkdir -p "$OUT/core"
-  local target
+# $1: name of the library, then what cargo gets in addition
+build_library() {
+  local name="$1" target made=()
+  shift
   for target in aarch64-apple-darwin x86_64-apple-darwin; do
-    # "help" can be controlled and controls nobody; ANY_SERVER belongs to the server it is downloaded from.
+    # ANY_SERVER belongs to the server it is downloaded from.
     SELFREMOTE_ANY_SERVER=1 cargo rustc --locked --manifest-path "$ROOT/Cargo.toml" -p selfremote-core \
-      --release --lib --crate-type staticlib --features help --target "$target"
+      --release --lib --crate-type staticlib --target "$target" "$@"
+    # Both kinds have the same name for cargo.
+    cp "$CARGO_OUT/$target/release/libselfremote_core.a" "$OUT/core/$name-$target.a"
+    made+=("$OUT/core/$name-$target.a")
   done
-  lipo -create "$CARGO_OUT/aarch64-apple-darwin/release/libselfremote_core.a" \
-    "$CARGO_OUT/x86_64-apple-darwin/release/libselfremote_core.a" -output "$OUT/core/libselfremote_core.a"
+  lipo -create "${made[@]}" -output "$OUT/core/lib$name.a"
+  rm -f "${made[@]}"
+}
+
+build_core() {
+  mkdir -p "$OUT/core"
+  say "Core of the help program: can be controlled and controls nobody"
+  build_library selfremote_core --features help
+  say "Core of the admin program"
+  build_library selfremote_admin_core
 }
 
 build_swift() {
-  say "Program for both processor types"
+  say "$NAME for both processor types"
   local arch folder made=()
   for arch in arm64 x86_64; do
     folder="$(swift build --package-path "$MAC" -c release --arch "$arch" --show-bin-path)"
     # Swift does not notice a new core.
-    rm -f "$folder/SelfRemoteHilfe"
-    swift build --package-path "$MAC" -c release --arch "$arch" --product SelfRemoteHilfe
-    made+=("$folder/SelfRemoteHilfe")
+    rm -f "$folder/$PRODUCT"
+    swift build --package-path "$MAC" -c release --arch "$arch" --product "$PRODUCT"
+    made+=("$folder/$PRODUCT")
   done
   lipo -create "${made[@]}" -output "$OUT/$NAME"
   lipo "$OUT/$NAME" -verify_arch arm64 x86_64
@@ -71,9 +90,9 @@ make_bundle() {
   cp "$FONTS"/Exo2-*.ttf "$FONTS/IBMPlexMono-Medium.ttf" "$FONTS/SelfWordmark-Bold.ttf" "$FONTS/OFL.txt" "$APP/Contents/Resources/Fonts/"
   cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
   make_icon
-  sed "s/@VERSION@/$VERSION/g" "$MAC/Info.plist" > "$APP/Contents/Info.plist"
-  cp "$MAC/en.strings" "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
-  cp "$MAC/de.strings" "$APP/Contents/Resources/de.lproj/InfoPlist.strings"
+  sed "s/@VERSION@/$VERSION/g" "$TEXTS/Info.plist" > "$APP/Contents/Info.plist"
+  cp "$TEXTS/en.strings" "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+  cp "$TEXTS/de.strings" "$APP/Contents/Resources/de.lproj/InfoPlist.strings"
   plutil -lint "$APP/Contents/Info.plist" "$APP"/Contents/Resources/*.lproj/InfoPlist.strings
   # The rules of codesign leave out exactly this name, so a server can fill it later.
   tool empty "$APP/$PLACE"
@@ -89,7 +108,7 @@ TEST_KEY="$(printf 'ab%.0s' $(seq 32))"
 
 sign_bundle() {
   say "Signature, before and after a server was entered"
-  codesign --force --sign - --options runtime --identifier com.selfremote.help "$APP"
+  codesign --force --sign - --options runtime --identifier "$ID" "$APP"
   check_signature "$APP"
   local copy="$OUT/check/$NAME.app"
   rm -rf "$OUT/check"; mkdir -p "$OUT/check"
@@ -135,7 +154,7 @@ make_zip() {
 
 build_tools() {
   say "Tools for the tests"
-  local tools="$OUT/test" copy="$ROOT/build/preview" preview="$OUT/test/preview/$NAME.app"
+  local tools="$OUT/test" copy="$ROOT/build/preview" kind folder preview
   rm -rf "$tools" "$copy"; mkdir -p "$tools/preview" "$copy"
   clang -arch arm64 -mmacosx-version-min=14.0 -I "$ROOT/crates/selfremote-core/include" "$MAC/tools/core-check.c" \
     -L "$OUT/core" -lselfremote_core -liconv -framework Security -framework SystemConfiguration \
@@ -146,18 +165,34 @@ build_tools() {
   cp "$MAC/Package.swift" "$copy/"
   cp -R "$MAC/Sources" "$MAC/Tests" "$copy/"
   cp "$MAC/tools/preview/main.swift" "$copy/Sources/Hilfe/main.swift"
-  swift build --package-path "$copy" -c release --arch arm64 --product SelfRemoteHilfe
-  ditto "$APP" "$preview"
-  cp "$(swift build --package-path "$copy" -c release --arch arm64 --show-bin-path)/SelfRemoteHilfe" "$preview/Contents/MacOS/$NAME"
-  codesign --force --sign - "$preview"
+  cp "$MAC/tools/preview/admin.swift" "$copy/Sources/Admin/main.swift"
+  # Made-up values have to be put in from outside. Only in this copy.
+  sed -i '' 's/private(set) var/var/' "$copy"/Sources/Admin/*Session.swift "$copy"/Sources/Admin/*Model.swift
+  for kind in help admin; do
+    choose "$kind"
+    preview="$tools/preview/$NAME.app"
+    swift build --package-path "$copy" -c release --arch arm64 --product "$PRODUCT"
+    folder="$(swift build --package-path "$copy" -c release --arch arm64 --show-bin-path)"
+    ditto "$APP" "$preview"
+    cp "$folder/$PRODUCT" "$preview/Contents/MacOS/$NAME"
+    codesign --force --sign - "$preview"
+  done
+}
+
+both() {
+  local kind step
+  for kind in help admin; do
+    choose "$kind"
+    for step in "$@"; do "$step"; done
+  done
 }
 
 [ "$(uname -s)" = Darwin ] || stop "this needs a Mac"
 case "$STEP" in
-  all) build_core; build_swift; make_bundle; sign_bundle; make_zip ;;
+  all) build_core; both build_swift make_bundle sign_bundle make_zip ;;
   core) build_core ;;
-  swift) build_swift ;;
-  package) make_bundle; sign_bundle; make_zip ;;
+  swift) both build_swift ;;
+  package) both make_bundle sign_bundle make_zip ;;
   tools) build_tools ;;
   *) stop "unknown step: $STEP" ;;
 esac

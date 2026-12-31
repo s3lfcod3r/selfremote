@@ -1,3 +1,4 @@
+import SelfLook
 import SwiftUI
 
 private struct SizeKey: PreferenceKey {
@@ -33,7 +34,7 @@ struct HelpContent: View {
             if model.isSmall { SmallBar(model: model) } else { LiveBar(model: model) }
         } else {
             VStack(spacing: 0) {
-                Header()
+                ProgramHeader(version: Texts.version)
                 VStack(spacing: 0) {
                     Image(nsImage: Theme.logo).resizable().interpolation(.high).frame(width: 74, height: 74)
                         .padding(.bottom, 16).accessibilityHidden(true)
@@ -64,35 +65,14 @@ struct HelpContent: View {
     }
 }
 
-private struct Header: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(nsImage: Theme.logo).resizable().interpolation(.high).frame(width: 20, height: 20)
-            (Text("Self").foregroundColor(Theme.wordmark) + Text("Remote").foregroundColor(Theme.accentText)).font(Theme.mark(14))
-            Text(Texts.version).font(Theme.font(12)).foregroundStyle(Theme.quiet)
-        }
-        .frame(maxWidth: .infinity, minHeight: 40)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// For the person who wants to send the helper what went wrong.
 struct SaveLog: View {
     @ObservedObject var model: HelpModel
 
     var body: some View {
-        VStack(spacing: 6) {
-            Button { model.onSaveLog?() } label: {
-                Text(Texts.saveLog).font(Theme.font(13)).underline().foregroundStyle(Theme.accentText).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            if model.logState != .none {
-                Text(model.logState == .saved ? Texts.logSaved : Texts.logFailed)
-                    .font(Theme.font(13)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        LogLink(title: Texts.saveLog, note: model.logState == .none ? "" : model.logState == .saved ? Texts.logSaved : Texts.logFailed) {
+            model.onSaveLog?()
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
@@ -105,21 +85,6 @@ private struct ServerName: View {
             Text(name).font(Theme.font(18, .semibold)).foregroundStyle(Theme.accentText).multilineTextAlignment(.center)
         }
         .padding(.bottom, 18)
-    }
-}
-
-struct PageTitle: View {
-    let text: String
-    var body: some View {
-        Text(text).font(Theme.font(24, .semibold)).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-    }
-}
-
-struct PageText: View {
-    let text: String
-    var body: some View {
-        Text(text).font(Theme.font(15)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center).lineSpacing(3)
-            .fixedSize(horizontal: false, vertical: true).padding(.top, 8)
     }
 }
 
@@ -163,18 +128,7 @@ private struct PermissionPage: View {
         VStack(spacing: 0) {
             PageTitle(text: Texts.screenTitle)
             PageText(text: Texts.screenText)
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(Array(Texts.screenSteps.enumerated()), id: \.offset) { index, step in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Text("\(index + 1)").font(Theme.mono(14)).foregroundStyle(Theme.accentText)
-                        Text(step).font(Theme.font(15)).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Theme.field, in: RoundedRectangle(cornerRadius: 8))
-            .padding(.top, 20)
+            Steps(texts: Texts.screenSteps).padding(.top, 20)
             Button(Texts.openSettings) { Permissions.askForScreen() }.buttonStyle(MainButton()).padding(.top, 20)
             Button(Texts.openAgain) { AppDelegate.openAgain() }.buttonStyle(PlainButton()).padding(.top, 10)
             Text(Texts.screenStuck).font(Theme.font(13)).foregroundStyle(Theme.quiet).multilineTextAlignment(.center)

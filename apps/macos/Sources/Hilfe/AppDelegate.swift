@@ -1,5 +1,6 @@
 import AppKit
 import HelpLogic
+import SelfLook
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -12,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var window: HelpWindow?
     private var controller: HelpController?
-    private let logSaver = LogSaver()
+    private let logSaver = LogSaver(title: Texts.saveLog, program: "help-mac", version: Texts.version, isGerman: Texts.isGerman)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let other = otherInstance() {

@@ -1,6 +1,7 @@
 import AppKit
 import HelpLogic
 import HelpMedia
+import SelfLook
 
 /// One number and at most one help session. The core refuses everything until `answer` said yes;
 /// this class only carries the picture, sound and input. A new number needs a new object.
@@ -20,7 +21,7 @@ final class HelpSession {
     private var input: InputInjector!
     private var clipboard: ClipboardSync!
     private var pointer: PointerShape!
-    private let awake = KeepAwake()
+    private let awake = KeepAwake(reason: Texts.awakeReason)
     private var screenObserver: (any NSObjectProtocol)?
     private var isStopped = false
     private var knownWay: LinkTier?

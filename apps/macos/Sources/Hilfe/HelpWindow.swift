@@ -1,4 +1,5 @@
 import AppKit
+import SelfLook
 import SwiftUI
 
 /// The one window. It follows the size of its content and stands where the person expects it.
@@ -85,13 +86,4 @@ final class HelpWindow {
         next.origin.y = max(area.minY, min(next.origin.y, area.maxY - size.height))
         window.setFrame(next, display: true)
     }
-}
-
-/// The content reaches up to the top edge, the title bar is only there for its buttons.
-private final class WholeView<Content: View>: NSHostingView<Content> {
-    /// Someone who works in another window ends the session with one click, not with two. The question is the exception:
-    /// a click that was meant for something else must not answer it.
-    var takesFirstClick: () -> Bool = { true }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { takesFirstClick() }
-    override var safeAreaInsets: NSEdgeInsets { NSEdgeInsets(top: 0, left: 0, bottom: 0, right: 0) }
 }
