@@ -3,6 +3,7 @@
 /build
 tools/*/target/
 /crates/selfremote-web/target/
+/crates/selfremote-linux/target/
 /apps/android/
 apps/windows/.vs/
 apps/windows/**/bin/

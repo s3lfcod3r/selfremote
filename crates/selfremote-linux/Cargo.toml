@@ -1,0 +1,41 @@
+# The help program for Linux. A workspace of its own: Windows, Android and the server never build it.
+[workspace]
+
+[package]
+name = "selfremote-linux"
+version = "1.4.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "selfremote-hilfe"
+path = "src/main.rs"
+
+[dependencies]
+selfremote-core = { path = "../selfremote-core", features = ["help"] }
+iced = { version = "0.14", default-features = false, features = ["tiny-skia", "svg", "image-without-codecs", "tokio", "x11", "wayland", "advanced"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+x11rb = { version = "0.13", features = ["shm", "randr", "xfixes", "xtest", "xkb"] }
+ashpd = { version = "0.12", default-features = false, features = ["tokio"] }
+zbus = { version = "5", default-features = false, features = ["tokio"] }
+tokio = { version = "1", features = ["rt", "sync", "macros", "time"] }
+futures-util = "0.3"
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+sha2 = "0.10"
+uuid = { version = "1", features = ["v4"] }
+libc = "0.2"
+signal-hook = "0.3"
+
+[build-dependencies]
+cc = "1"
+pkg-config = "0.3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+panic = "unwind"
