@@ -118,8 +118,8 @@ final class Stage: NSObject, NSApplicationDelegate, NSTextViewDelegate {
     private static let size = NSSize(width: 440, height: 400)
     var log = FileHandle.nullDevice
     private var window: NSWindow!
-    private let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 280, height: 100))
-    private let area = ClickArea(frame: NSRect(x: 325, y: 280, width: 100, height: 100))
+    private let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 220, height: 100))
+    private let area = ClickArea(frame: NSRect(x: 20, y: 280, width: 100, height: 100))
 
     private func write(_ value: [String: Any]) {
         guard let data = try? JSONSerialization.data(withJSONObject: value, options: .sortedKeys) else { return }
@@ -149,7 +149,8 @@ final class Stage: NSObject, NSApplicationDelegate, NSTextViewDelegate {
         window.isReleasedWhenClosed = false
         let content = window.contentView!
         content.wantsLayer = true
-        text.setFrameOrigin(NSPoint(x: 20, y: 280))
+        // The system puts its questions into the middle of the screen, so both stay at the left.
+        text.setFrameOrigin(NSPoint(x: 135, y: 280))
         text.font = .systemFont(ofSize: 18)
         text.isRichText = false
         text.isAutomaticQuoteSubstitutionEnabled = false
