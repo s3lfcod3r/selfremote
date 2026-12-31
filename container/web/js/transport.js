@@ -126,6 +126,18 @@ function isPrivateIp(ip) {
   return false;
 }
 
+// A short gap in the Wi-Fi often heals by itself. After that the picture goes over
+// the server, and the direct way is looked for again while it is running.
+const GAP_MS = 2500;
+const ATTEMPT_MS = 12_000;
+const LASTING_MS = 30_000;
+const RETRY_MS = [1000, 5000, 10_000, 20_000, 30_000, 60_000];
+const FINAL_REASONS = new Set(["relay_only", "unsupported", "host_no_answer"]);
+
+/** How long to wait before the direct way is tried again, or null when it cannot work. */
+export const retryDelay = (reason, round) =>
+  FINAL_REASONS.has(reason) ? null : RETRY_MS[Math.min(round, RETRY_MS.length - 1)];
+
 export class BrowserClient {
   constructor(callbacks) {
     this.callbacks = callbacks;
@@ -142,6 +154,11 @@ export class BrowserClient {
     this.ctrlReassembler = new ChunkReassembler();
     this.mediaReassembler = new ChunkReassembler();
     this.fallbackTimer = null;
+    this.gapTimer = null;
+    this.retryTimer = null;
+    this.retryRound = 0;
+    this.directSince = 0;
+    this.turnConfig = null;
     this.pingTimer = null;
     this.closed = false;
     this.pendingRemoteCandidates = [];
@@ -213,10 +230,10 @@ export class BrowserClient {
 
     // Immediately kick off Scheme B WebRTC P2P upgrade over the live `iroh` control channel
     if (opts.relayOnly) this.activateRelayFallback(false, "relay_only");
-    else this.startWebRtcUpgrade(opts.turnConfig).catch((err) => {
-      console.warn("[WebRTC] upgrade init failed, falling back to iroh relay:", err?.name);
-      this.activateRelayFallback(true, "init_error");
-    });
+    else {
+      this.turnConfig = opts.turnConfig;
+      this.tryDirect();
+    }
 
     // Periodic ping for live RTT telemetry
     this.pingTimer = setInterval(() => {
@@ -228,11 +245,48 @@ export class BrowserClient {
     return this.helloAck;
   }
 
+  tryDirect() {
+    this.startWebRtcUpgrade(this.turnConfig).catch((err) => {
+      console.warn("[WebRTC] upgrade init failed, staying on the relay:", err?.name);
+      this.activateRelayFallback(true, "init_error");
+    });
+  }
+
+  /** Looks for the direct way again. The picture keeps running over the server meanwhile. */
+  scheduleRetry(reason) {
+    clearTimeout(this.retryTimer);
+    // Only a direct way that lasted starts over. Otherwise the picture would jump back and forth.
+    if (this.directSince && Date.now() - this.directSince >= LASTING_MS) this.retryRound = 0;
+    this.directSince = 0;
+    const delay = retryDelay(reason, this.retryRound);
+    if (this.closed || delay === null) return;
+    this.retryRound += 1;
+    this.retryTimer = setTimeout(() => {
+      if (!this.closed && !this.p2pActive) this.tryDirect();
+    }, delay);
+  }
+
+  /** Ends the last attempt without a word to its handlers. */
+  dropPeer() {
+    clearTimeout(this.gapTimer);
+    clearTimeout(this.fallbackTimer);
+    this.gapTimer = this.fallbackTimer = null;
+    const old = this.pc;
+    this.pc = this.dcCtrl = this.dcMedia = null;
+    try {
+      old?.close();
+    } catch {}
+  }
+
   async startWebRtcUpgrade(turnConfig) {
     if (this.closed || typeof RTCPeerConnection === "undefined") {
       this.activateRelayFallback(true, "unsupported");
       return;
     }
+    this.dropPeer();
+    // The other side counts its messages from the start again.
+    this.ctrlReassembler = new ChunkReassembler();
+    this.mediaReassembler = new ChunkReassembler();
 
     this.webrtcDiag = {
       answerReceived: false,
@@ -267,11 +321,13 @@ export class BrowserClient {
     const checkP2pReady = () => {
       if (
         !this.closed &&
+        this.pc === pc &&
         !this.p2pActive &&
         dcCtrl.readyState === "open" &&
         dcMedia.readyState === "open"
       ) {
         this.p2pActive = true;
+        this.directSince = Date.now();
         this.webrtcDiag.reason = "";
         if (this.fallbackTimer) {
           clearTimeout(this.fallbackTimer);
@@ -288,7 +344,7 @@ export class BrowserClient {
     dcMedia.onopen = checkP2pReady;
 
     dcCtrl.onmessage = (ev) => {
-      if (this.closed || !(ev.data instanceof ArrayBuffer)) return;
+      if (this.closed || this.pc !== pc || !(ev.data instanceof ArrayBuffer)) return;
       const assembled = this.ctrlReassembler.push(new Uint8Array(ev.data));
       if (assembled && assembled.kind === DC_KIND_CONTROL) {
         try {
@@ -301,7 +357,7 @@ export class BrowserClient {
     };
 
     dcMedia.onmessage = (ev) => {
-      if (this.closed || !(ev.data instanceof ArrayBuffer)) return;
+      if (this.closed || this.pc !== pc || !(ev.data instanceof ArrayBuffer)) return;
       const assembled = this.mediaReassembler.push(new Uint8Array(ev.data));
       if (!assembled) return;
       try {
@@ -335,7 +391,7 @@ export class BrowserClient {
     };
 
     const handleDrop = () => {
-      if (this.closed) return;
+      if (this.closed || this.pc !== pc) return;
       if (this.p2pActive) {
         console.info("[WebRTC] P2P DataChannel dropped; falling back to iroh-relay");
         this.p2pActive = false;
@@ -372,17 +428,22 @@ export class BrowserClient {
       this.webrtcDiag.iceState = st;
       console.info("[WebRTC] iceConnectionState =", st);
       if (st === "connected" || st === "completed") {
+        clearTimeout(this.gapTimer);
+        this.gapTimer = null;
         this.inspectWebRtcPath();
       } else if (st === "failed") {
         this.p2pActive = false;
         this.activateRelayFallback(true, "ice_failed");
-      } else if ((st === "disconnected" || st === "closed") && this.p2pActive) {
-        this.p2pActive = false;
+      } else if (st === "disconnected" && this.p2pActive) {
+        clearTimeout(this.gapTimer);
+        this.gapTimer = setTimeout(() => this.activateRelayFallback(true, "ice_disconnected"), GAP_MS);
+      } else if (st === "closed" && this.p2pActive) {
         this.activateRelayFallback(true, "ice_disconnected");
       }
     };
 
     const offer = await pc.createOffer();
+    if (this.closed || this.pc !== pc) return;
     await pc.setLocalDescription(offer);
 
     // Send as soon as there is a usable candidate. A browser without Trickle
@@ -423,12 +484,18 @@ export class BrowserClient {
     // media flow over iroh-relay WITHOUT tearing down the Host's str0m bridge — so if ICE completes
     // a moment later, it still upgrades seamlessly to zero-relay P2P!
     this.fallbackTimer = setTimeout(() => {
-      if (!this.closed && !this.p2pActive) {
+      if (!this.closed && this.pc === pc && !this.p2pActive) {
         const reason = this.webrtcDiag.answerReceived ? "ice_timeout" : "host_no_answer";
         console.info(
           `[WebRTC] soft relay fallback (${reason}); answerReceived=${this.webrtcDiag.answerReceived}, iceState=${this.webrtcDiag.iceState}, hostCandidates=${this.webrtcDiag.answerCandidates.length}`
         );
-        this.activateRelayFallback(false, reason);
+        if (this.linkMode !== "relay") this.activateRelayFallback(false, reason);
+        // The attempt may still succeed for a while. Then the next one takes its place.
+        this.fallbackTimer = setTimeout(() => {
+          if (!this.closed && this.pc === pc && !this.p2pActive) {
+            this.scheduleRetry(this.webrtcDiag.answerReceived ? "ice_timeout" : "host_no_answer");
+          }
+        }, ATTEMPT_MS);
       }
     }, 2500);
   }
@@ -451,6 +518,8 @@ export class BrowserClient {
       // on the next connection if the cached ICE path stopped working.
       if (reason === "ice_failed" || reason === "ice_disconnected") browserStun.invalidate();
       this.sendIrohSignal(SIGNAL_FALLBACK_RELAY, "");
+      this.dropPeer();
+      this.scheduleRetry(reason);
     }
     this.emitTelemetry();
     this.callbacks.onRelayFallback?.();
@@ -644,6 +713,8 @@ export class BrowserClient {
   close(notify = false) {
     if (this.closed) return;
     this.closed = true;
+    clearTimeout(this.gapTimer);
+    clearTimeout(this.retryTimer);
     if (this.fallbackTimer) {
       clearTimeout(this.fallbackTimer);
       this.fallbackTimer = null;
