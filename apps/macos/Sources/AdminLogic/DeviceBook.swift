@@ -18,6 +18,12 @@ public struct SavedDevice: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var number: String
+
+    public init(id: String, name: String, number: String) {
+        self.id = id
+        self.name = name
+        self.number = number
+    }
 }
 
 /// "My computers", kept in one file next to the key of this device.
