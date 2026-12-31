@@ -7,6 +7,8 @@ use crate::transport::{
 use crate::wan::PinRateLimiter;
 
 const SHORT: Duration = Duration::from_secs(5);
+/// A Mac offers no command line, whatever the person allows.
+const HAS_TERMINAL: bool = cfg!(any(target_os = "linux", target_os = "windows"));
 
 /// Help program with the test root key, so that an admin can be certified.
 fn helper() -> (DeviceIdentity, Arc<ConsentGate>) {
@@ -304,8 +306,8 @@ async fn control_can_be_taken_back_and_given_again() {
     allow_tool(&gate, &mut client, Tool::Terminal).await;
     assert!(files_work(&mut client, 1).await);
     assert!(gate.status().files_open);
-    assert!(terminal_works(&mut client, 7).await);
-    assert!(gate.status().terminal_open);
+    assert_eq!(terminal_works(&mut client, 7).await, HAS_TERMINAL);
+    assert_eq!(gate.status().terminal_open, HAS_TERMINAL);
 
     assert!(gate.set_control(false));
     assert!(!gate.status().terminal_open && !gate.status().files_open);
@@ -389,12 +391,12 @@ async fn one_permission_ends_without_the_other() {
     let (gate, mut host, mut client) = connected(Permission::Control).await;
     allow_tool(&gate, &mut client, Tool::Files).await;
     allow_tool(&gate, &mut client, Tool::Terminal).await;
-    assert!(terminal_works(&mut client, 5).await);
+    assert_eq!(terminal_works(&mut client, 5).await, HAS_TERMINAL);
     let running = gate.begin_transfer("one-ends").unwrap();
     assert!(gate.set_tool(Tool::Files, false));
     assert!(crate::transport::is_blob_cancelled("one-ends"));
     drop(running);
-    assert!(!files_work(&mut client, 6).await && gate.status().terminal_open);
+    assert!(!files_work(&mut client, 6).await && gate.status().terminal_open == HAS_TERMINAL);
     assert!(gate.set_tool(Tool::Terminal, false));
     until("a closed terminal", || !gate.status().terminal_open).await;
     assert!(!terminal_works(&mut client, 7).await);
@@ -413,7 +415,11 @@ async fn an_app_with_its_own_files_gets_the_requests_and_the_core_reads_nothing(
     let source = std::env::temp_dir().join(format!("selfremote-app-{}.txt", std::process::id()));
     std::fs::write(&source, "hello").unwrap();
     let outside = source.with_extension("outside");
-    client.0.send_file_transfer_upload("app-1".into(), source.clone(), outside.display().to_string(), 0).await.unwrap();
+    client.0.send_file_transfer_upload("app-1".into(), source.clone(), outside.display().to_string(), 0).await
+        .unwrap_or_else(|e| {
+            let inbox = crate::identity::default_cache_dir().join("selfremote-inbox");
+            panic!("{e}; {} can be made: {:?}", inbox.display(), std::fs::create_dir_all(&inbox));
+        });
     let arrived = loop {
         let next = tokio::time::timeout(SHORT, host.1.control_rx.recv()).await.unwrap().unwrap();
         if let Some(Payload::FileTransferProgress(p)) = next.payload {

@@ -40,9 +40,6 @@ jobs:
       - name: No foreign servers
         run: node scripts/check-foreign-servers.mjs
 
-      - name: What the core lets through
-        run: cargo test --locked -p selfremote-core --lib -- consent::tests host_state_tells
-
       - name: Core
         run: scripts/build-macos.sh core
 
@@ -109,6 +106,9 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+      - name: What the core lets through
+        run: cargo test --locked -p selfremote-core --lib -- consent::tests host_state_tells
+
   # The part of the web page that is written in Rust, built like in container/Dockerfile.
   web:
     runs-on: ubuntu-latest
@@ -139,6 +139,7 @@ jobs:
   # Everything on one computer: server, browser, both programs and a person's clicks.
   session:
     needs: [build, web]
+    if: ${{ !cancelled() }}
     runs-on: macos-15
     timeout-minutes: 50
     steps:
