@@ -90,13 +90,13 @@ texts! {
     start_failed: "SelfRemote Hilfe konnte nicht starten. Lade das Programm neu herunter und öffne es noch einmal.",
         "SelfRemote Help could not start. Download the program again and open it once more.";
     // Only on Linux
-    screen_asking: "Dein Computer fragt dich jetzt, welchen Bildschirm du zeigen willst. Wähle ihn aus und bestätige.",
-        "Your computer now asks which screen you want to show. Pick it and confirm.";
+    screen_asking: "Dein Computer fragt dich jetzt, welchen Bildschirm du zeigen willst. Wähle ihn aus und bestätige. Soll die andere Person auch steuern, schalte dort den Fernzugriff ein.",
+        "Your computer now asks which screen you want to show. Pick it and confirm. If the other person should also control it, switch on remote interaction there.";
     screen_missing: "Die andere Person sieht nichts, weil der Bildschirm nicht freigegeben ist.",
         "The other person sees nothing because the screen is not shared.";
     screen_again: "Bildschirm zeigen", "Show the screen";
-    screen_only: "Dieser Computer lässt keine Steuerung von fern zu. Die andere Person kann nur zusehen.",
-        "This computer does not allow remote control. The other person can only watch.";
+    screen_only: "Dein Computer hat die Steuerung nicht freigegeben, die andere Person kann nur zusehen. Schalte „Maus und Tastatur freigeben“ ein, um es noch einmal zu versuchen.",
+        "Your computer did not share its control, the other person can only watch. Switch on “Share mouse and keyboard” to try again.";
 }
 
 #[cfg(test)]

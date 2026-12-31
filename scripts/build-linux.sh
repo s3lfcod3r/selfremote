@@ -5,7 +5,7 @@
 # Runs in a fresh almalinux:8 container, so the program also starts on older systems:
 #   docker run --rm -v "$PWD:/src" -v "$PWD/build/linux-cache:/cache" almalinux:8 bash /src/scripts/build-linux.sh
 #
-# CACHE keeps downloads and libraries, WORK the Rust build. "deps" as argument stops after the libraries.
+# CACHE keeps downloads and libraries, WORK the Rust build. Arguments: "deps" stops after the libraries, "test", "lock".
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="${CACHE:-/cache}"
@@ -19,7 +19,7 @@ mkdir -p "$CACHE/dl" "$WORK" "$OUT" "$PREFIX"
 if ! command -v nasm >/dev/null; then
   dnf install -y -q dnf-plugins-core >/dev/null
   dnf config-manager --set-enabled powertools
-  dnf install -y -q xz make nasm pkgconf-pkg-config squashfs-tools libva-devel pipewire-devel pulseaudio-libs-devel libxkbcommon-x11 file \
+  dnf install -y -q xz make nasm pkgconf-pkg-config squashfs-tools patch libva-devel pipewire-devel pulseaudio-libs-devel libxkbcommon-x11 file \
     gcc-toolset-13-gcc gcc-toolset-13-gcc-c++ gcc-toolset-13-libstdc++-devel >/dev/null
 fi
 set +u; . /opt/rh/gcc-toolset-13/enable; set -u
@@ -51,6 +51,11 @@ if [ ! -e "$PREFIX/.done" ]; then
     make -s -j"$JOBS" >/dev/null && make -s install >/dev/null && cp COPYING.LGPLv2.1 "$PREFIX/licenses/ffmpeg.txt" )
   rm -rf "$T"; touch "$PREFIX/.done"
 fi
+# The window layer does not notice its new size under Wayland.
+fetch iced_winit.crate 7589888c8e951899cc688247a69933bb7a0511f0b4b2e122ac3fcd5dacb37f72 https://static.crates.io/crates/iced_winit/iced_winit-0.14.1.crate
+rm -rf "$CACHE/iced_winit"; mkdir "$CACHE/iced_winit"
+tar -xf "$CACHE/dl/iced_winit.crate" -C "$CACHE/iced_winit" --strip-components=1
+patch -s -p1 -d "$CACHE/iced_winit" < "$ROOT/crates/selfremote-linux/patches/iced-winit-resize.patch"
 [ "${1:-}" != deps ] || exit 0
 
 if ! command -v cargo >/dev/null; then
@@ -60,9 +65,12 @@ fi
 VERSION="$(sed -n '/\[workspace.package\]/,/^version/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml")"
 CRATE="$ROOT/crates/selfremote-linux"
 export NATIVE_PREFIX="$PREFIX" SELFREMOTE_ANY_SERVER=1 CARGO_TARGET_DIR="$WORK"
+FLAGS=(--config "patch.crates-io.iced_winit.path='$CACHE/iced_winit'" --release -j "$JOBS")
 cd "$CRATE"
-if [ "${1:-}" = test ]; then exec cargo test --locked --release -j "$JOBS"; fi
-cargo build --locked --release -j "$JOBS"
+# "lock" renews Cargo.lock, which belongs to the changed crate above.
+if [ "${1:-}" = lock ]; then exec cargo check "${FLAGS[@]}"; fi
+if [ "${1:-}" = test ]; then exec cargo test --locked "${FLAGS[@]}"; fi
+cargo build --locked "${FLAGS[@]}"
 
 # The AppImage: runtime, compressed folder, 64 bytes version, 512 bytes server.
 DIR="$(mktemp -d)"

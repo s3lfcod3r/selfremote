@@ -35,6 +35,7 @@ pub enum View { Connecting, Ready, Asking, Running, Ended, Declined, Offline, Re
 pub enum Message {
     Tick,
     Fit(Size),
+    Resized(Size),
     Moved(Point),
     Scale(f32),
     Opened(Id),
@@ -145,6 +146,7 @@ impl App {
             window::open_events().map(Message::Opened),
             event::listen_with(|event, status, _| match event {
                 Event::Window(window::Event::Moved(to)) => Some(Message::Moved(to)),
+                Event::Window(window::Event::Resized(to)) => Some(Message::Resized(to)),
                 Event::Window(window::Event::Rescaled(scale)) => Some(Message::Scale(scale)),
                 Event::Window(window::Event::CloseRequested) => Some(Message::Close),
                 Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, repeat: false, .. }) if status == event::Status::Ignored => match key {
@@ -183,6 +185,7 @@ impl App {
             Message::Scale(scale) => self.place.scale = scale,
             Message::Moved(to) => self.place.moved(to),
             Message::Fit(size) => if let Some(id) = self.window { return self.place.fit(id, size) },
+            Message::Resized(to) => if let Some(id) = self.window { return self.place.resized(id, to) },
             Message::Grip(is_gripped) => self.is_gripped = is_gripped,
             Message::Drag => if std::mem::take(&mut self.is_gripped) { return self.on_window(window::drag) },
             Message::Minimize => return self.on_window(|id| window::minimize(id, true)),

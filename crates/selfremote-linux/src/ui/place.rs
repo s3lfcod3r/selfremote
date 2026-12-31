@@ -7,15 +7,17 @@ use crate::session::is_wayland;
 use crate::x11::work_area;
 
 const EDGE_GAP: f32 = 24.0;
+/// A desktop that insists on its own size is not asked for ever.
+const MOST_TRIES: u32 = 5;
 
 #[derive(Default, Clone, Copy, PartialEq)]
 enum Goal { #[default] Middle, Corner, Stay }
 
-pub struct Place { pub scale: f32, goal: Goal, size: Size, at: Option<Point> }
+pub struct Place { pub scale: f32, goal: Goal, size: Size, tries: u32, at: Option<Point> }
 
 impl Default for Place {
     fn default() -> Self {
-        Self { scale: 1.0, goal: Goal::Middle, size: Size::ZERO, at: None }
+        Self { scale: 1.0, goal: Goal::Middle, size: Size::ZERO, tries: 0, at: None }
     }
 }
 
@@ -42,6 +44,7 @@ impl Place {
             return Task::none();
         }
         let before = std::mem::replace(&mut self.size, size);
+        self.tries = 0;
         let resize = window::resize(id, size);
         let target = self.room().and_then(|room| target(goal, before, size, self.at, &room));
         match target {
@@ -51,6 +54,16 @@ impl Place {
             }
             None => resize,
         }
+    }
+
+    /// The answer of the desktop to an older size can come after the newest one.
+    pub fn resized(&mut self, id: Id, to: Size) -> Task<Message> {
+        let is_right = (to.width - self.size.width).abs() < 2.0 && (to.height - self.size.height).abs() < 2.0;
+        if is_right || self.size == Size::ZERO || self.tries >= MOST_TRIES {
+            return Task::none();
+        }
+        self.tries += 1;
+        window::resize(id, self.size)
     }
 
     fn room(&self) -> Option<Room> {
