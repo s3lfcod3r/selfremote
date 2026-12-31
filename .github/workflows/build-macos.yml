@@ -41,7 +41,7 @@ jobs:
         run: node scripts/check-foreign-servers.mjs
 
       - name: What the core lets through
-        run: cargo test --locked -p selfremote-core --lib -- consent_tests host_state_tells
+        run: cargo test --locked -p selfremote-core --lib -- consent:: host_state_tells
 
       - name: Core
         run: scripts/build-macos.sh core

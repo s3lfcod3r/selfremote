@@ -17,8 +17,9 @@ final class AdminModel: ObservableObject {
     @Published var keyNote = ""
     @Published var number = "" {
         didSet {
-            let shown = DeviceNumber.shown(number)
-            if shown != number { number = shown }
+            // A field that is typed in ignores a change made while it reports its own.
+            guard DeviceNumber.shown(number) != number else { return }
+            DispatchQueue.main.async { self.number = DeviceNumber.shown(self.number) }
         }
     }
     @Published var devices: [SavedDevice] = []
@@ -28,8 +29,9 @@ final class AdminModel: ObservableObject {
     @Published var newName = ""
     @Published var newNumber = "" {
         didSet {
-            let shown = DeviceNumber.shown(newNumber)
-            if shown != newNumber { newNumber = shown }
+            // A field that is typed in ignores a change made while it reports its own.
+            guard DeviceNumber.shown(newNumber) != newNumber else { return }
+            DispatchQueue.main.async { self.newNumber = DeviceNumber.shown(self.newNumber) }
         }
     }
     @Published var callName = ""

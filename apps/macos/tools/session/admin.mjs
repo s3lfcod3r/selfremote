@@ -23,6 +23,10 @@ const FROM_THERE = "von dort äöü"; // core-check.c
 const TOOL_PAUSE_MS = 16_000; // after a no nobody is asked again for this long, consent.rs
 const STAGE_WIDTH = 470;
 const LEAST_WIDTH = 760;
+// Questions of the system stay open in the upper middle of the screen and take the clicks there.
+const QUESTION_WIDTH = 290;
+const QUESTION_END = 430;
+const DOCK_HEIGHT = 90;
 
 mkdirSync(pictures, { recursive: true });
 // Without links in the path, so that it reads the same everywhere.
@@ -34,7 +38,7 @@ const support = join(homedir(), "Library/Application Support/SelfRemote-Admin");
 const ownFolder = join(support, new URL(server.address).hostname.replace(/[^\w.-]/g, "_"));
 // Two windows need room side by side. Only a computer that was made for this test gets another resolution.
 if (process.env.GITHUB_ACTIONS) {
-  desk("wide", 1400);
+  for (const width of [1400, 1900]) desk("wide", width);
   await pause(3000);
 }
 const screen = desk("screen");
@@ -60,8 +64,7 @@ async function startAdmin() {
   const child = start(join(folder, "SelfRemote-Admin.app/Contents/MacOS/SelfRemote-Admin"), ["-AppleLanguages", "(en)"], "admin");
   admin = program(child, "admin-run");
   await until("the window of the admin program", () => admin.place("Save log"), 30_000);
-  // The questions of the system stand in the middle of the screen.
-  admin.move(300, 60);
+  admin.move(Math.max(16, screen.width / 2 - QUESTION_WIDTH / 2 - 500), 60);
 }
 const isHome = () => admin.says("Connect to a computer");
 
@@ -168,7 +171,9 @@ async function refusals() {
 async function sessionOpens(name) {
   if (!check(`${name}: the session opens`, await maybe(() => admin.place("Disconnect"), 40_000))) return false;
   await pause(1000);
-  admin.move(STAGE_WIDTH, 40, Math.max(LEAST_WIDTH, screen.width - STAGE_WIDTH - 510), 640);
+  const isTall = screen.height - QUESTION_END - DOCK_HEIGHT >= 520;
+  const [top, height] = isTall ? [QUESTION_END, screen.height - QUESTION_END - DOCK_HEIGHT] : [40, 640];
+  admin.move(STAGE_WIDTH, top, Math.max(LEAST_WIDTH, screen.width - STAGE_WIDTH - 510), height);
   await pause(1000);
   return true;
 }

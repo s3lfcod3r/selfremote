@@ -38,7 +38,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         ("04-locked-copied", { $0.page = .locked; $0.hasCopied = true }),
         ("05-locked-wrong-file", { $0.page = .locked; $0.keyNote = Texts.keyOtherDevice }),
         ("06-home-empty", { _ in }),
-        ("07-home-computers", { $0.devices = devices; $0.online = ["111222333"]; $0.number = "123456789" }),
+        ("07-home-computers", { $0.devices = devices; $0.online = ["111222333"]; $0.number = "123 456 789" }),
         ("08-home-adding", { $0.devices = devices; $0.online = []; $0.isAdding = true; $0.newName = "Test" }),
         ("09-home-list-broken", { $0.bookNote = Texts.bookBroken }),
         ("10-calling", { $0.page = .calling; $0.callName = "123 456 789" }),

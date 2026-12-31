@@ -228,13 +228,17 @@ async function searchWorks() {
   await browser.run(page.listen, { relayOnly: false });
   await browser.run(page.call, number);
   await until("the open session", async () => (await numbers()).isOpen, 30_000);
-  let found = null;
+  const name = `${token}-open.txt`;
+  const problems = [];
+  let hasArrived = null;
   // The first one only makes the program ask, the stand-in then says yes.
-  for (let round = 0; round < 3 && !found; round++) {
-    await browser.run(page.drop, `${token}-open.txt`).catch(() => {});
-    found = await maybe(() => foundFiles(token, join(folder, "chrome")).find((path) => path.endsWith("-open.txt")), 5000);
+  for (let round = 0; round < 4 && !hasArrived; round++) {
+    await browser.run(page.drop, name).catch((error) => problems.push(String(error?.message ?? error).slice(0, 80)));
+    hasArrived = await maybe(() => readdirSync(open, { recursive: true }).some((path) => path.endsWith(name)), 4000);
   }
-  check("counter-check: a program without this protection would have got the file, and the search finds it", found);
+  const found = hasArrived && foundFiles(token, join(folder, "chrome")).some((path) => path.endsWith(name));
+  const seen = hasArrived ? "it arrived" : `did not arrive, session open: ${(await numbers()).isOpen}, ${problems.join(" | ") || "sent without an error"}`;
+  check("counter-check: a program without this protection would have got the file, and the search finds it", found, found ? "" : seen);
   await browser.run(page.press, "[data-s=end]");
   await stop(host);
   rmSync(open, { recursive: true, force: true });
