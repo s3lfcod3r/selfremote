@@ -19,6 +19,7 @@ use crate::log::{self, Answer, By, HAS_CRASHED};
 use crate::save::Saving;
 use crate::session::{Session, Shown};
 use crate::stream::lock;
+use crate::system::is_wayland;
 use crate::voice::VoiceState;
 use crate::{texts, SHOULD_QUIT, SHOULD_SHOW};
 use place::Place;
@@ -313,8 +314,9 @@ impl App {
         } else if before == View::Running {
             self.place.go_to_middle();
         }
-        let level = if is_live || self.view == View::Asking { Level::AlwaysOnTop } else { Level::Normal };
-        let level = self.on_window(|id| window::set_level(id, level));
+        let is_in_front = is_live || self.view == View::Asking;
+        let level = if is_in_front { Level::AlwaysOnTop } else { Level::Normal };
+        let level = self.on_window(|id| Task::batch([window::set_level(id, level), follow_workspaces(id, is_in_front)]));
         if self.view != View::Asking {
             return level;
         }
@@ -372,6 +374,19 @@ impl App {
         }
         iced::exit()
     }
+}
+
+/// Wayland has no way to ask for this.
+fn follow_workspaces(id: Id, is_everywhere: bool) -> Task<Message> {
+    if is_wayland() {
+        return Task::none();
+    }
+    window::raw_id::<Message>(id).then(move |window| {
+        if let Ok(window) = u32::try_from(window) {
+            let _ = crate::x11::show_on_every_workspace(window, is_everywhere);
+        }
+        Task::none()
+    })
 }
 
 fn open_page(address: &str) {

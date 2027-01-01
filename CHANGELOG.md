@@ -7,6 +7,14 @@ Neueste Version zuerst.
 
 ---
 
+## 1.4.2 and server 0.6.6 · January 2027
+- 🇬🇧 New: a portable admin program for Linux. One file (AppImage) for 64-bit PCs, unlocked once with a file from the web interface. It shows the whole screen with sound, sends mouse, keyboard and text from the clipboard, and opens files and command line once the other person has allowed each of them. Nobody can control the PC through it. The web interface offers it under “Für dich”, never on the download page. So far it is only tested by machine.
+- 🇩🇪 Neu: ein portables Admin-Programm für Linux. Eine Datei (AppImage) für PCs mit 64 Bit, einmal mit einer Datei aus der Web-Oberfläche freischalten. Es zeigt den ganzen Bildschirm mit Ton, überträgt Maus, Tastatur und Text aus der Zwischenablage und öffnet Dateien und Befehlszeile, sobald die andere Person beides einzeln erlaubt hat. Niemand kann den PC darüber steuern. Die Web-Oberfläche bietet es unter „Für dich“ an, nie auf der Download-Seite. Bisher ist es nur automatisch getestet.
+- 🇬🇧 Help program for Linux: the small window with “End” now stays visible on every workspace (X11). When the person takes back the command line, the other side is told at once.
+- 🇩🇪 Hilfe-Programm für Linux: Das kleine Fenster mit „Beenden“ bleibt jetzt auf jeder Arbeitsfläche sichtbar (X11). Nimmt die Person die Befehlszeile zurück, erfährt es die andere Seite sofort.
+- 🇬🇧 The programs for Windows, Mac and Android stay at 1.4.1. They work together with the new ones.
+- 🇩🇪 Die Programme für Windows, Mac und Android bleiben bei 1.4.1. Sie arbeiten mit den neuen zusammen.
+
 ## 1.4.1 and server 0.6.5 · December 2026
 - 🇬🇧 🔒 Security, all admin programs: a computer that is being helped could put files on the computer of the person who helps, if its help program had been changed on purpose. Now only downloads you start yourself arrive. Please replace older admin programs. The remote control in the browser was not affected.
 - 🇩🇪 🔒 Sicherheit, alle Admin-Programme: Ein Computer, dem geholfen wird, konnte Dateien auf dem Computer der helfenden Person ablegen, wenn sein Hilfe-Programm absichtlich verändert war. Jetzt kommt nur noch an, was du selbst holst. Bitte ältere Admin-Programme austauschen. Die Fernhilfe im Browser war nicht betroffen.

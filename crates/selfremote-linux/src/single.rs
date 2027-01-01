@@ -5,10 +5,10 @@ use std::sync::atomic::Ordering;
 
 use crate::SHOULD_SHOW;
 
-/// False when the program already runs; its window comes forward then.
-pub fn claim() -> bool {
+/// `program`: part of the name. False when the program already runs; its window comes forward then.
+pub fn claim(program: &str) -> bool {
     // SAFETY: always succeeds.
-    let name = format!("selfremote-hilfe-{}", unsafe { libc::getuid() });
+    let name = format!("selfremote-{program}-{}", unsafe { libc::getuid() });
     let Ok(address) = SocketAddr::from_abstract_name(name) else { return true };
     match UnixListener::bind_addr(&address) {
         Ok(listener) => {

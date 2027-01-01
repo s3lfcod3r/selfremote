@@ -16,7 +16,7 @@ const MOST_NAMES: u32 = 100;
 pub enum Saving { #[default] Idle, Asking, Saved, /** there is no dialog here */ InDownloads, /** and no folder for downloads */ InHome, Failed }
 
 pub async fn save() -> Saving {
-    let name = format!("SelfRemote-Protokoll-help-linux-{}.txt", Moment::now().for_name());
+    let name = format!("SelfRemote-Protokoll-{}-{}.txt", log::PROGRAM, Moment::now().for_name());
     let (result, done) = match ask(&name).await {
         Ok(path) => (File::create(path).and_then(write), Saving::Saved),
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => return Saving::Idle,

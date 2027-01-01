@@ -188,6 +188,9 @@ pub fn compare(before: &Status, after: &Status) {
     }
 }
 
+/// The name of this program in the log and in the name of its file.
+pub const PROGRAM: &str = "help-linux";
+
 /// The reason in place of the message, which could hold names and paths.
 pub fn portal_code(error: &ashpd::Error) -> i32 {
     use ashpd::desktop::ResponseError;
@@ -217,7 +220,7 @@ pub fn restore(lines: &str) {
 
 /// The whole file.
 pub fn file() -> String {
-    format!("SelfRemote log 1\nprogram: help-linux {}\nsystem: {}\nlanguage: {}\nsaved: {}\n---\n{}",
+    format!("SelfRemote log 1\nprogram: {PROGRAM} {}\nsystem: {}\nlanguage: {}\nsaved: {}\n---\n{}",
         crate::texts::VERSION, system::describe(), crate::texts::language_code(), Moment::now().iso(), lines())
 }
 

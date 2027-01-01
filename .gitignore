@@ -4,6 +4,7 @@
 tools/*/target/
 /crates/selfremote-web/target/
 /crates/selfremote-linux/target/
+/crates/selfremote-linux-admin/target/
 /apps/android/
 apps/windows/.vs/
 apps/windows/**/bin/

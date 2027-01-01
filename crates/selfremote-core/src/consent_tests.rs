@@ -411,6 +411,10 @@ async fn one_permission_ends_without_the_other() {
     assert!(!files_work(&mut client, 6).await && gate.status().terminal_open == HAS_TERMINAL);
     assert!(gate.set_tool(Tool::Terminal, false));
     until("a closed terminal", || !gate.status().terminal_open).await;
+    if HAS_TERMINAL {
+        // Otherwise the window of the person who helps would look as if it still worked.
+        reply(&mut client, |p| matches!(p, Payload::TermClose(end) if end.term_id == 5)).await;
+    }
     assert!(!terminal_works(&mut client, 7).await);
     assert!(arrives(&client, &mut host, click()).await);
 }
@@ -553,4 +557,16 @@ async fn the_old_line_cannot_end_the_new_one() {
     assert!(!gate.status().interrupted);
     drop(newest);
     assert_eq!(gate.status().phase, Phase::Over);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_can_tell_a_goodbye_from_a_broken_line() {
+    let (_gate, host, mut client) = connected(Permission::Control).await;
+    assert!(!client.0.said_goodbye());
+    host.0.close();
+    tokio::time::timeout(Duration::from_secs(10), async { while client.1.control_rx.recv().await.is_some() {} })
+        .await
+        .expect("the session goes on");
+    assert!(client.0.said_goodbye(), "the goodbye is not seen");
+    assert!(!host.0.said_goodbye(), "only the other side can say it");
 }

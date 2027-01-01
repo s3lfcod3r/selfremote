@@ -5,12 +5,12 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.4.1-33A78C)
+![Version](https://img.shields.io/badge/version-1.4.2-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
 ![App](https://img.shields.io/badge/android-Kotlin%20%2B%20Compose-9DBDD0)
-![Server](https://img.shields.io/badge/server-0.6.5-43D3AD)
+![Server](https://img.shields.io/badge/server-0.6.6-43D3AD)
 ![Deploy](https://img.shields.io/badge/deploy-GHCR%20%2B%20Unraid%20%C2%B7%20Cloudflare-6F95AD)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support%20me-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/s3lfcod3r)
 
@@ -63,6 +63,12 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - Same number and same questions as under Windows, with files, command line, sound and talking to each other
 - X11 and Wayland (tested with GNOME). After the download the file has to be marked as executable
 
+**🐧 Admin program for Linux** (`SelfRemote-Admin-Linux.AppImage`, 64 bit) — new, tested only by machine so far
+- One file, **nothing is installed**. Unlocked once with a file from the web interface, like the portable one for Windows
+- The whole screen with sound, mouse, keyboard and shared clipboard for text, a full screen mode and **my computers** with online status
+- Files and command line only after the other person has allowed each of them. No microphone and no single windows yet
+- **Nobody can control this computer through it** — it never offers a connection
+
 **📺 Help app for Android** (phone, tablet, TV box)
 - Same number, same **Allow** — works with fingers and with a remote control
 - **Viewing** works at once; for **controlling**, the app leads through the one switch Android asks for and turns it off again after the session
@@ -90,7 +96,7 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 
 ```text
   Help program                                   Admin program
-  (Windows / Mac / Linux / Android)      (Windows / Mac / Android)
+  (Windows / Mac / Linux / Android)      (Windows / Mac / Linux / Android)
         │                                             │
         │   picture, sound, input, files (encrypted)  │
         ├─────────────────── direct ──────────────────┤
@@ -110,6 +116,7 @@ Cloudflare is needed to find each other by number. The session itself goes from 
 | `apps/windows/Admin` | admin program for Windows |
 | `apps/macos` | help program and admin program for the Mac |
 | `crates/selfremote-linux` | help program for Linux |
+| `crates/selfremote-linux-admin` | admin program for Linux |
 | `apps/windows/native` | screen capture and video in C++ |
 | `crates/selfremote-core` | connection, encryption, permissions |
 | `crates/selfremote-cli` | command line tool, creates keys and certificates |
@@ -257,6 +264,7 @@ One version number for everything: `node scripts/set-version.mjs 1.2.3`
 - [x] Own server as a container, remote control in the browser
 - [x] Help app for Android phones, tablets and TV boxes
 - [x] Help programs for Mac and Linux
+- [x] Admin programs for Mac and Linux
 
 <p align="right"><a href="#-english">⬆ back to top</a></p>
 
@@ -303,6 +311,12 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - Gleiche Nummer und gleiche Fragen wie unter Windows, mit Dateien, Befehlszeile, Ton und Sprechen
 - X11 und Wayland (getestet mit GNOME). Nach dem Herunterladen muss die Datei als ausführbar markiert werden
 
+**🐧 Admin-Programm für Linux** (`SelfRemote-Admin-Linux.AppImage`, 64 Bit) — neu, bisher nur automatisch getestet
+- Eine Datei, **nichts wird installiert**. Einmal freischalten mit einer Datei aus der Web-Oberfläche, wie beim portablen für Windows
+- Der ganze Bildschirm mit Ton, Maus, Tastatur und gemeinsamer Zwischenablage für Text, dazu Vollbild und **Meine Rechner** mit Online-Anzeige
+- Dateien und Befehlszeile erst, wenn die andere Person beides einzeln erlaubt hat. Mikrofon und einzelne Fenster gibt es noch nicht
+- **Niemand kann diesen Computer darüber steuern** — es bietet nie eine Verbindung an
+
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)
 - Gleiche Nummer, gleiches **Erlauben** — mit dem Finger und mit der Fernbedienung bedienbar
 - **Zusehen** klappt sofort; zum **Steuern** führt die App durch den einen Schalter, den Android verlangt, und schaltet ihn nach der Sitzung wieder aus
@@ -330,7 +344,7 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 
 ```text
   Hilfe-Programm                                 Admin-Programm
-  (Windows / Mac / Linux / Android)      (Windows / Mac / Android)
+  (Windows / Mac / Linux / Android)      (Windows / Mac / Linux / Android)
         │                                             │
         │  Bild, Ton, Eingaben, Dateien (verschlüsselt)
         ├─────────────────── direkt ──────────────────┤
@@ -350,6 +364,7 @@ Cloudflare wird gebraucht, damit sich beide über die Nummer finden. Die Sitzung
 | `apps/windows/Admin` | Admin-Programm für Windows |
 | `apps/macos` | Hilfe-Programm und Admin-Programm für den Mac |
 | `crates/selfremote-linux` | Hilfe-Programm für Linux |
+| `crates/selfremote-linux-admin` | Admin-Programm für Linux |
 | `apps/windows/native` | Bildschirmaufnahme und Video in C++ |
 | `crates/selfremote-core` | Verbindung, Verschlüsselung, Rechte |
 | `crates/selfremote-cli` | Werkzeug für die Befehlszeile, erstellt Schlüssel und Zertifikate |
@@ -497,6 +512,7 @@ Eine Versionsnummer für alles: `node scripts/set-version.mjs 1.2.3`
 - [x] Eigener Server als Container, Fernhilfe im Browser
 - [x] Hilfe-App für Android-Handys, Tablets und TV-Boxen
 - [x] Hilfe-Programme für Mac und Linux
+- [x] Admin-Programme für Mac und Linux
 
 <p align="right"><a href="#-deutsch">⬆ nach oben</a></p>
 

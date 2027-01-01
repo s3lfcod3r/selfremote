@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=SelfRemote Admin
+Comment=Help others on their computer
+Comment[de]=Hilf anderen an ihrem Computer
+Exec=selfremote-admin
+Icon=selfremote-admin
+Terminal=false
+Categories=Network;RemoteAccess;
+StartupWMClass=selfremote-admin
+X-AppImage-Version=@VERSION@
