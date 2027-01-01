@@ -16,6 +16,7 @@ use crate::quality::{Budget, Choice, Line, Tier};
 use crate::sound::ComputerSound;
 use crate::stream::{lock, OpenScreen, Shared, Stream, DESKTOP};
 use crate::voice::{Voice, VoiceState};
+use crate::system::is_wayland;
 use crate::x11::{Area, PointerWatch, X11Input, X11Screen};
 use crate::{keys, texts};
 
@@ -124,17 +125,6 @@ impl Drop for Session {
 }
 
 /// The kind of session decides. DISPLAY is set under Wayland as well and says nothing.
-pub fn is_wayland() -> bool {
-    decide_wayland(std::env::var("XDG_SESSION_TYPE").ok().as_deref(), std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()))
-}
-
-fn decide_wayland(session: Option<&str>, has_socket: bool) -> bool {
-    match session {
-        Some("wayland") => true,
-        Some("x11") => false,
-        _ => has_socket,
-    }
-}
 
 struct Worker {
     bridge: Arc<Bridge>,
@@ -405,18 +395,5 @@ impl Worker {
         self.bridge.set_control(false);
         self.clipboard = None;
         self.show(|s| s.is_watch_only = true);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::decide_wayland;
-
-    #[test]
-    fn the_kind_of_session_decides() {
-        assert!(decide_wayland(Some("wayland"), false));
-        assert!(!decide_wayland(Some("x11"), true));
-        assert!(decide_wayland(Some("tty"), true));
-        assert!(!decide_wayland(None, false));
     }
 }

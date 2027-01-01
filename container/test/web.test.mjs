@@ -100,7 +100,7 @@ const lookup = (code, key, cert) =>
 
 test("without a login only the login page answers", async () => {
   assert.equal((await web("/")).status, 200);
-  for (const path of ["/api/state", "/download/admin", "/download/admin-mac", "/ping", "/v1/resolve/123456789"]) {
+  for (const path of ["/api/state", "/download/admin", "/download/admin-mac", "/download/admin-linux", "/ping", "/v1/resolve/123456789"]) {
     assert.equal((await web(path)).status, 401, path);
   }
   for (const name of ["browser", "block", "list", "address", "page", "browser-control", "computer", "help", "vault", "backup-saved"]) {
@@ -464,6 +464,30 @@ test("the admin program for the Mac is filled and only for the owner", async () 
     for (const path of ["/download/admin-mac", `/h/${token}/admin-mac`]) assert.equal((await fetch(open + path)).status, 404, path);
     for (const path of ["/", `/h/${token}`]) assert.ok(!(await (await fetch(open + path)).text()).includes("admin"), path);
     assert.equal(findZipPlace((n, p) => fakeMac(serverBlock(), "Other").subarray(p, p + n), fakeMac(serverBlock(), "Other").length, 512), null);
+  } finally {
+    rmSync(path);
+    await post("address", { address: "" });
+    await post("page", { on: false, title: "", text: "" });
+  }
+});
+
+test("the admin program for Linux is filled and only for the owner", async () => {
+  const path = join(folder, "programs", "SelfRemote-Admin-Linux.AppImage");
+  const start = Buffer.from("SELFREMOTE-VERSION-1\n1.4.1\n".padEnd(64));
+  writeFileSync(path, Buffer.concat([start, serverBlock()]));
+  await post("page", { on: true, title: "", text: "" });
+  try {
+    assert.equal((await state()).programs["admin-linux"].needsAddress, true);
+    await post("address", { address: "remote.example.invalid" });
+    const { root, programs } = await state();
+    assert.equal(programs["admin-linux"].version, "1.4.1");
+    const answer = await web("/download/admin-linux");
+    assert.equal(answer.status, 200);
+    assert.match(answer.headers["content-disposition"], /"SelfRemote-Admin-Linux-1\.4\.1\.AppImage"/);
+    assert.equal(Number(answer.headers["content-length"]), Buffer.concat([start, serverBlock("https://remote.example.invalid", root)]).length);
+    const { token } = (await post("link")).json();
+    for (const path of ["/download/admin-linux", `/h/${token}/admin-linux`]) assert.equal((await fetch(open + path)).status, 404, path);
+    for (const path of ["/", `/h/${token}`]) assert.ok(!(await (await fetch(open + path)).text()).includes("Admin"), path);
   } finally {
     rmSync(path);
     await post("address", { address: "" });

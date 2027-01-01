@@ -13,7 +13,7 @@ Nummer vor. Verbinden können sich nur Geräte mit einem Zertifikat vom Hauptsch
 - Kern: Rust (`crates/selfremote-core`), als Bibliothek in allen Programmen
 - Windows: C# / WPF, .NET 10 (`apps/windows/Hilfe`, `apps/windows/Admin`), C++ (`apps/windows/native`)
 - Mac: Swift (`apps/macos`), Hilfe-Programm (`Sources/Hilfe`) und portables Admin-Programm (`Sources/Admin`), wird auf GitHub gebaut
-- Linux: Rust (`crates/selfremote-linux`), nur das Hilfe-Programm, `scripts/build-linux.sh`
+- Linux: Rust, Hilfe-Programm (`crates/selfremote-linux`) und Admin-Programm (`crates/selfremote-linux-admin`, nutzt Bausteine der Hilfe per `#[path]`), `scripts/build-linux.sh` (`PROGRAM=admin`)
 - Android: Kotlin / Compose, JNI (`apps/android`, **nur lokal**, nie auf GitHub, wird lokal gebaut)
 - Dienst: Cloudflare Worker (`worker`) oder Container (`container`, Image `ghcr.io/s3lfcod3r/selfremote`)
 
@@ -60,4 +60,4 @@ Zwei Tests des Kerns hängen vom Netz des Rechners ab und schlagen unter Windows
   Keine weiteren Workflows. Auf GitHub liegen Quellcode und fertiges Image.
 - Hauptschlüssel, Zertifikate, Keystores und Passwörter gehören nie ins Repository.
 - `LICENSE` nennt den Urheber von OpenUU. Diese Zeile muss bleiben.
-- Jede Änderung: neue Version mit `set-version.mjs` und ein Eintrag oben in `CHANGELOG.md` (🇬🇧 und 🇩🇪).
+- Jede Änderung: neue Version mit `set-version.mjs` (eine Nummer für Server und alle Programme, auch ohne Änderung) und ein Eintrag oben in `CHANGELOG.md` (🇬🇧 und 🇩🇪).

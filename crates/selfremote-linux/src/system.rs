@@ -3,7 +3,6 @@ use std::mem::MaybeUninit;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::log::known;
-use crate::session::is_wayland;
 
 const SYSTEMS: [&str; 34] = [
     "almalinux", "alpine", "arch", "bazzite", "cachyos", "centos", "debian", "deepin", "elementary", "endeavouros", "fedora", "garuda", "gentoo",
@@ -13,6 +12,18 @@ const SYSTEMS: [&str; 34] = [
 const DESKTOPS: [&str; 16] = [
     "GNOME", "KDE", "XFCE", "X-Cinnamon", "MATE", "LXQt", "LXDE", "Unity", "Budgie", "Pantheon", "COSMIC", "Deepin", "sway", "Hyprland", "ubuntu", "pop",
 ];
+
+pub fn is_wayland() -> bool {
+    decide_wayland(std::env::var("XDG_SESSION_TYPE").ok().as_deref(), std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty()))
+}
+
+fn decide_wayland(session: Option<&str>, has_socket: bool) -> bool {
+    match session {
+        Some("wayland") => true,
+        Some("x11") => false,
+        _ => has_socket,
+    }
+}
 
 /// "Linux 6.12 x64 debian 13 GNOME wayland"
 pub fn describe() -> String {
@@ -94,5 +105,13 @@ mod tests {
     fn times_have_the_agreed_form() {
         let now = Moment::now();
         assert_eq!((now.stamp().len(), now.iso().len(), now.for_name().len()), (23, 25, 15));
+    }
+
+    #[test]
+    fn knows_the_kind_of_desktop() {
+        assert!(decide_wayland(Some("wayland"), false));
+        assert!(!decide_wayland(Some("x11"), true));
+        assert!(decide_wayland(Some("tty"), true));
+        assert!(!decide_wayland(None, false));
     }
 }

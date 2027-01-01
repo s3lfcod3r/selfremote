@@ -3,7 +3,7 @@ use iced::window::{self, Id};
 use iced::{Point, Size, Task};
 
 use super::Message;
-use crate::session::is_wayland;
+use crate::system::is_wayland;
 use crate::x11::work_area;
 
 const EDGE_GAP: f32 = 24.0;

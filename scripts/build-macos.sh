@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.4.1"
+VERSION="1.5.0"
 OUT="$ROOT/build/macos"
 MAC="$ROOT/apps/macos"
 PLACE="Contents/Resources/en.lproj/locversion.plist"

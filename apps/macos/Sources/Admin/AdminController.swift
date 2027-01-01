@@ -187,6 +187,7 @@ final class AdminController {
         // First the other window: the program ends with its last one.
         switch ending {
         case .person: goHome()
+        case .otherPerson: model.page = .result(title: Texts.endedTitle, text: Texts.otherEndedText, canRepeat: true)
         case .lost: model.page = .result(title: Texts.endedTitle, text: Texts.lostText, canRepeat: true)
         case .refused(let refusal):
             let (title, text) = Texts.refusal(refusal)

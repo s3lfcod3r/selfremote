@@ -19,6 +19,7 @@ const PROGRAMS = {
   // Only offered in the web interface.
   admin: { file: "SelfRemote-Admin.exe", type: "application/octet-stream", isPrivate: true },
   "admin-mac": { file: "SelfRemote-Admin-Mac.zip", type: "application/zip", isPrivate: true },
+  "admin-linux": { file: "SelfRemote-Admin-Linux.AppImage", type: "application/octet-stream", isPrivate: true },
 };
 const LINK = new RegExp(`^(/h/(${TOKEN}))(/.+)?$`);
 const MAX_DOWNLOADS = 20;

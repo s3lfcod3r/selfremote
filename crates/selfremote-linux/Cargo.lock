@@ -5428,7 +5428,7 @@ checksum = "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813"
 
 [[package]]
 name = "selfremote-core"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
@@ -5462,7 +5462,7 @@ dependencies = [
 
 [[package]]
 name = "selfremote-linux"
-version = "1.4.1"
+version = "1.5.0"
 dependencies = [
  "arboard",
  "ashpd",

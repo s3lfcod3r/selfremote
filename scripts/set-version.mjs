@@ -18,19 +18,24 @@ const PLACES = [
   ["crates/selfremote-linux/Cargo.toml", /(\[package\][^[]*?version = ")[^"]+/, version],
   ["crates/selfremote-linux/Cargo.lock", /(name = "selfremote-linux"\s+version = ")[^"]+/, version],
   ["crates/selfremote-linux/Cargo.lock", /(name = "selfremote-core"\s+version = ")[^"]+/, version],
+  ["crates/selfremote-linux-admin/Cargo.toml", /(\[package\][^[]*?version = ")[^"]+/, version],
+  ["crates/selfremote-linux-admin/Cargo.lock", /(name = "selfremote-linux-admin"\s+version = ")[^"]+/, version],
+  ["crates/selfremote-linux-admin/Cargo.lock", /(name = "selfremote-core"\s+version = ")[^"]+/, version],
   ["apps/windows/Admin/Admin.csproj", /(<Version>)[^<]+/, version],
   ["apps/windows/Admin/app.manifest", /(assemblyIdentity\s+version=")[^"]+/, `${version}.0`],
   ["apps/windows/Hilfe/Hilfe.csproj", /(<Version>)[^<]+/, version],
   ["apps/android/app/build.gradle.kts", /(versionName = ")[^"]+/, version],
   ["apps/android/app/build.gradle.kts", /(versionCode = )\d+/, String(code)],
   ["scripts/build-macos.sh", /(VERSION=")[^"]+/, version],
+  ["container/package.json", /("version": ")[^"]+/, version],
+  ["container/package-lock.json", /("name": "selfremote-container",\s+"version": ")[^"]+/g, version],
   ["README.md", /(badge\/version-)[^-]+/, version],
 ];
 
 for (const [file, pattern, value] of PLACES) {
   if (file.startsWith("apps/android/") && !existsSync(file)) continue; // not in this repository
   const text = readFileSync(file, "utf8");
-  if (!pattern.test(text)) throw new Error(`No version found in ${file}`);
+  if (text.search(pattern) < 0) throw new Error(`No version found in ${file}`);
   writeFileSync(file, text.replace(pattern, (_, before) => before + value));
 }
 console.log(`Version ${version} (Android ${code})`);

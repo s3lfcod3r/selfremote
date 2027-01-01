@@ -3,6 +3,7 @@ mod block;
 mod bridge;
 mod cast;
 mod clipboard;
+mod comfort;
 mod desk;
 mod encoder;
 mod input;
@@ -44,7 +45,7 @@ fn main() {
     if std::env::var_os(AFTER_CRASH).is_some() {
         return after_crash();
     }
-    if !single::claim() {
+    if !single::claim("hilfe") {
         return;
     }
     log::watch_crashes();

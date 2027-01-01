@@ -1570,6 +1570,8 @@ fn is_current_session<T>(slot: &Mutex<Option<Arc<T>>>, expected: &std::sync::Wea
     })
 }
 
+const DISCONNECTED_FROM_HOST: &str = "disconnected from host";
+
 /// Installs `session` into `active_session` BEFORE emitting `connected_msg`, ensuring any immediate
 /// `selfremote_send_app_list_json` / `selfremote_request_app_list` triggered from `on_status` finds the live session,
 /// then spawns control/video/audio forwarders and periodic link-quality observers.
@@ -1676,6 +1678,10 @@ fn attach_session_callbacks(
         // `selfremote_stop_host`) must not emit a spurious disconnect that tears down a live successor.
         let _lifecycle = active_for_ctrl.lifecycle.lock().unwrap();
         if active_for_ctrl.disconnect(Some(&session_for_ctrl)) {
+            // Tells an admin program that calling again is pointless. Older ones skip this line.
+            if disconnect_msg == DISCONNECTED_FROM_HOST && session_for_ctrl.said_goodbye() {
+                emit_status(on_status, ctx, "session ended by host");
+            }
             emit_status(on_status, ctx, disconnect_msg);
         }
     });

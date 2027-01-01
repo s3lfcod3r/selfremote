@@ -558,3 +558,15 @@ async fn the_old_line_cannot_end_the_new_one() {
     drop(newest);
     assert_eq!(gate.status().phase, Phase::Over);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_admin_can_tell_a_goodbye_from_a_broken_line() {
+    let (_gate, host, mut client) = connected(Permission::Control).await;
+    assert!(!client.0.said_goodbye());
+    host.0.close();
+    tokio::time::timeout(Duration::from_secs(10), async { while client.1.control_rx.recv().await.is_some() {} })
+        .await
+        .expect("the session goes on");
+    assert!(client.0.said_goodbye(), "the goodbye is not seen");
+    assert!(!host.0.said_goodbye(), "only the other side can say it");
+}

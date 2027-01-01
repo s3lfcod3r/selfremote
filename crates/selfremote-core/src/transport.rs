@@ -259,6 +259,20 @@ impl SessionBackend {
         }
     }
 
+    /// True when the other side has ended the session on purpose.
+    fn said_goodbye(&self) -> bool {
+        match self {
+            Self::Quinn(c) => matches!(
+                c.close_reason(),
+                Some(quinn::ConnectionError::ApplicationClosed(ref close)) if close.reason.as_ref() == GOODBYE
+            ),
+            Self::Iroh(c) => matches!(
+                c.close_reason(),
+                Some(iroh::endpoint::ConnectionError::ApplicationClosed(ref close)) if close.reason.as_ref() == GOODBYE
+            ),
+        }
+    }
+
     /// Keeps the first reason: cleaning up after a broken line is not a goodbye.
     fn close(&self, code: u32, reason: &[u8]) {
         let is_closed = match self {
@@ -437,6 +451,7 @@ impl BackendSendStream {
     }
 }
 
+const GOODBYE: &[u8] = b"session closed";
 const CLOSE_CODE_AUTH_REJECTED: u32 = 1;
 const CLOSE_CODE_RATE_LIMITED: u32 = 2;
 
@@ -1220,6 +1235,11 @@ impl PeerSession {
         if self.is_webrtc_p2p_active() { VideoPath::Unmanaged } else { self.backend.video_path() }
     }
 
+    /// True when the other side has ended the session on purpose.
+    pub fn said_goodbye(&self) -> bool {
+        self.backend.said_goodbye()
+    }
+
     /// The host encoder should back off for the returned window. An early
     /// hint can precede the first dropped frame on a saturated relay.
     pub async fn congestion_hint(&self) -> u32 {
@@ -1401,7 +1421,7 @@ impl PeerSession {
                 h.shutdown();
             }
         }
-        self.backend.close(0, b"session closed");
+        self.backend.close(0, GOODBYE);
     }
 }
 

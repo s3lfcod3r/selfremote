@@ -1,6 +1,6 @@
 {
   "name": "selfremote-container",
-  "version": "0.6.5",
+  "version": "1.5.0",
   "license": "MIT",
   "private": true,
   "type": "module",

@@ -11,7 +11,7 @@ pub use screen::X11Screen;
 
 use x11rb::connection::Connection;
 use x11rb::protocol::randr::ConnectionExt as _;
-use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _};
+use x11rb::protocol::xproto::{AtomEnum, ClientMessageEvent, ConnectionExt as _, EventMask};
 use x11rb::rust_connection::RustConnection;
 
 /// A part of the desktop in pixels.
@@ -42,6 +42,27 @@ pub fn work_area() -> Option<Area> {
         [x, y, width, height] => overlap(screen, Area { x: x as i32, y: y as i32, width, height }).or(Some(screen)),
         _ => Some(screen),
     }
+}
+
+const ALL_WORKSPACES: u32 = u32::MAX;
+
+/// Shows the window on every workspace, or only on the current one. Without this the other side could hide
+/// the button that ends the session by switching to another workspace.
+pub fn show_on_every_workspace(window: u32, is_everywhere: bool) -> Option<()> {
+    let (c, number) = RustConnection::connect(None).ok()?;
+    let root = c.setup().roots[number].root;
+    let atom = |name: &[u8]| Some(c.intern_atom(false, name).ok()?.reply().ok()?.atom);
+    let workspace = if is_everywhere {
+        ALL_WORKSPACES
+    } else {
+        let found = c.get_property(false, root, atom(b"_NET_CURRENT_DESKTOP")?, AtomEnum::CARDINAL, 0, 1).ok()?.reply().ok()?;
+        let current = found.value32()?.next()?;
+        current
+    };
+    const FROM_A_PROGRAM: u32 = 1;
+    let event = ClientMessageEvent::new(32, window, atom(b"_NET_WM_DESKTOP")?, [workspace, FROM_A_PROGRAM, 0, 0, 0]);
+    let sent = c.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, event).ok()?;
+    sent.check().ok()
 }
 
 fn overlap(a: Area, b: Area) -> Option<Area> {

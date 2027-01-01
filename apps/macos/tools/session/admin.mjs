@@ -280,6 +280,20 @@ async function controlStandIn() {
   return number;
 }
 
+/** The other person says goodbye: nobody is called again, and the program says what happened. */
+async function endedOverThere() {
+  const known = new Set(server.numbers());
+  const host = start(join(tools, "core-check"), [server.address, server.root, join(folder, "shared"), join(folder, "goodbye.log")], "core-check", "pipe");
+  const number = await until("the second stand-in at the server", () => server.numbers().find((one) => !known.has(one)), 45_000);
+  await call(number);
+  if (!(await sessionOpens("goodbye"))) return number;
+  host.stdin.write("q");
+  check("ended over there: the program says so at once", await maybe(() => admin.says("The other person has ended the session."), 8000));
+  check("ended over there: it does not call again", !admin.says("Connection interrupted"));
+  admin.photograph("ended-over-there");
+  return number;
+}
+
 const written = () => events().filter((event) => event.type === "text_commit").map((event) => event.text).join("");
 const strokes = (code) => events().filter((event) => event.type === "key" && event.key_code === code);
 
@@ -449,8 +463,9 @@ async function all() {
   const number = await refusals();
   await controlHelp(number);
   const second = await controlStandIn();
-  check("it still has no number at the server", server.numbers().length <= 3, `${server.numbers().length} numbers`);
-  await saveLog([number, second], deviceKey);
+  const third = await endedOverThere();
+  check("it still has no number at the server", server.numbers().length <= 4, `${server.numbers().length} numbers`);
+  await saveLog([number, second, third], deviceKey);
 }
 
 let isOurs = false;

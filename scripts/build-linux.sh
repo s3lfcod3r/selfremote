@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Builds build/linux/SelfRemote-Hilfe-Linux.AppImage: one file without installation.
+# Builds build/linux/SelfRemote-Hilfe-Linux.AppImage, or with PROGRAM=admin SelfRemote-Admin-Linux.AppImage: one file
+# without installation.
 # It belongs to the server it is downloaded from, see container/src/server-block.js.
 #
 # Runs in a fresh almalinux:8 container, so the program also starts on older systems:
@@ -11,7 +12,12 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="${CACHE:-/cache}"
 WORK="${WORK:-$CACHE/target}"
 OUT="$ROOT/build/linux"
-PREFIX="$CACHE/prefix"
+PROGRAM="${PROGRAM:-help}"
+case "$PROGRAM" in
+  help) NAME=selfremote-hilfe; CRATE="$ROOT/crates/selfremote-linux"; PREFIX="$CACHE/prefix"; RESULT="$OUT/SelfRemote-Hilfe-Linux.AppImage" ;;
+  admin) NAME=selfremote-admin; CRATE="$ROOT/crates/selfremote-linux-admin"; PREFIX="$CACHE/prefix-admin"; RESULT="$OUT/SelfRemote-Admin-Linux.AppImage" ;;
+  *) echo "PROGRAM is help or admin"; exit 1 ;;
+esac
 JOBS="${JOBS:-$(nproc)}"
 [ "$(uname -m)" = x86_64 ] || { echo "Only x86_64 is supported"; exit 1; }
 mkdir -p "$CACHE/dl" "$WORK" "$OUT" "$PREFIX"
@@ -39,15 +45,19 @@ if [ ! -e "$PREFIX/.done" ]; then
   T="$(mktemp -d)"
   tar -xf "$CACHE/dl/openh264.tar.gz" -C "$T"; tar -xf "$CACHE/dl/nv.tar.gz" -C "$T"; tar -xf "$CACHE/dl/ffmpeg.tar.xz" -C "$T"
   mkdir -p "$PREFIX/licenses"
-  make -s -C "$T"/nv-codec-headers-* install PREFIX="$PREFIX"
-  make -s -C "$T"/openh264-* -j"$JOBS" OS=linux ARCH=x86_64 PREFIX="$PREFIX" install-static >/dev/null
-  cp "$T"/openh264-*/LICENSE "$PREFIX/licenses/openh264.txt"
-  # LGPL parts only: hardware encoders, sound and the conversion of colors.
+  # LGPL parts only. Help: hardware encoders, sound and the conversion of colors. Admin: decoders for both.
+  if [ "$PROGRAM" = admin ]; then
+    PARTS=(--enable-decoder=h264,aac --enable-parser=h264)
+  else
+    PARTS=(--enable-vaapi --enable-ffnvcodec --enable-nvenc --enable-encoder=h264_vaapi,h264_nvenc,aac)
+    make -s -C "$T"/nv-codec-headers-* install PREFIX="$PREFIX"
+    make -s -C "$T"/openh264-* -j"$JOBS" OS=linux ARCH=x86_64 PREFIX="$PREFIX" install-static >/dev/null
+    cp "$T"/openh264-*/LICENSE "$PREFIX/licenses/openh264.txt"
+  fi
   ( cd "$T"/ffmpeg-* && PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure --prefix="$PREFIX" --quiet \
       --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network \
       --disable-avdevice --disable-avformat --disable-avfilter --disable-swresample --disable-postproc \
-      --enable-pic --enable-vaapi --enable-ffnvcodec --enable-nvenc \
-      --enable-encoder=h264_vaapi,h264_nvenc,aac
+      --enable-pic "${PARTS[@]}"
     make -s -j"$JOBS" >/dev/null && make -s install >/dev/null && cp COPYING.LGPLv2.1 "$PREFIX/licenses/ffmpeg.txt" )
   rm -rf "$T"; touch "$PREFIX/.done"
 fi
@@ -63,7 +73,6 @@ if ! command -v cargo >/dev/null; then
   command -v cargo >/dev/null || curl -fsSL https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain 1.92.0 --no-modify-path
 fi
 VERSION="$(sed -n '/\[workspace.package\]/,/^version/s/^version = "\(.*\)"/\1/p' "$ROOT/Cargo.toml")"
-CRATE="$ROOT/crates/selfremote-linux"
 export NATIVE_PREFIX="$PREFIX" SELFREMOTE_ANY_SERVER=1 CARGO_TARGET_DIR="$WORK"
 FLAGS=(--config "patch.crates-io.iced_winit.path='$CACHE/iced_winit'" --release -j "$JOBS")
 cd "$CRATE"
@@ -74,23 +83,22 @@ cargo build --locked "${FLAGS[@]}"
 
 # The AppImage: runtime, compressed folder, 64 bytes version, 512 bytes server.
 DIR="$(mktemp -d)"
-install -Dm755 "$WORK/release/selfremote-hilfe" "$DIR/usr/bin/selfremote-hilfe"
+install -Dm755 "$WORK/release/$NAME" "$DIR/usr/bin/$NAME"
 for lib in libxcb-xkb.so.1 libxkbcommon.so.0 libxkbcommon-x11.so.0; do
   install -Dm755 "/usr/lib64/$lib" "$DIR/usr/lib/$lib"
 done
-install -Dm644 "$CRATE/assets/selfremote-hilfe.desktop" "$DIR/selfremote-hilfe.desktop"
-sed -i "s/@VERSION@/$VERSION/" "$DIR/selfremote-hilfe.desktop"
-install -Dm644 "$ROOT/apps/windows/Admin/Resources/AppIcon.png" "$DIR/selfremote-hilfe.png"
-ln -s selfremote-hilfe.png "$DIR/.DirIcon"
-ln -s usr/bin/selfremote-hilfe "$DIR/AppRun"
-install -Dm644 "$ROOT/LICENSE" "$DIR/usr/share/doc/selfremote-hilfe/LICENSE"
-install -m644 /usr/share/licenses/libxkbcommon/LICENSE "$DIR/usr/share/doc/selfremote-hilfe/libxkbcommon.txt"
-install -m644 "$CRATE/assets/libxcb-license.txt" "$DIR/usr/share/doc/selfremote-hilfe/libxcb.txt"
-install -m644 "$PREFIX"/licenses/* "$ROOT/apps/windows/Admin/Resources/Fonts/OFL.txt" "$DIR/usr/share/doc/selfremote-hilfe/"
-RESULT="$OUT/SelfRemote-Hilfe-Linux.AppImage"
-mksquashfs "$DIR" "$WORK/app.squashfs" -all-root -noappend -no-xattrs -comp gzip -b 128K -no-progress >/dev/null
+install -Dm644 "$CRATE/assets/$NAME.desktop" "$DIR/$NAME.desktop"
+sed -i "s/@VERSION@/$VERSION/" "$DIR/$NAME.desktop"
+install -Dm644 "$ROOT/apps/windows/Admin/Resources/AppIcon.png" "$DIR/$NAME.png"
+ln -s $NAME.png "$DIR/.DirIcon"
+ln -s usr/bin/$NAME "$DIR/AppRun"
+install -Dm644 "$ROOT/LICENSE" "$DIR/usr/share/doc/$NAME/LICENSE"
+install -m644 /usr/share/licenses/libxkbcommon/LICENSE "$DIR/usr/share/doc/$NAME/libxkbcommon.txt"
+install -m644 "$ROOT/crates/selfremote-linux/assets/libxcb-license.txt" "$DIR/usr/share/doc/$NAME/libxcb.txt"
+install -m644 "$PREFIX"/licenses/* "$ROOT/apps/windows/Admin/Resources/Fonts/OFL.txt" "$DIR/usr/share/doc/$NAME/"
+mksquashfs "$DIR" "$WORK/$NAME.squashfs" -all-root -noappend -no-xattrs -comp gzip -b 128K -no-progress >/dev/null
 {
-  cat "$CACHE/dl/runtime" "$WORK/app.squashfs"
+  cat "$CACHE/dl/runtime" "$WORK/$NAME.squashfs"
   printf '%-64s' "SELFREMOTE-VERSION-1
 $VERSION
 "

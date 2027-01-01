@@ -61,6 +61,7 @@ final class RulesTests: XCTestCase {
         XCTAssertEqual(LineNews("connect failed: 设备代码不存在或访问密码错误"), .failed(.unknownNumber))
         XCTAssertEqual(LineNews("connect failed: something"), .failed(.unreachable))
         XCTAssertEqual(LineNews("disconnected from host"), .lost)
+        XCTAssertEqual(LineNews("session ended by host"), .ended)
         XCTAssertEqual(LineNews("resolving"), .step)
     }
 
