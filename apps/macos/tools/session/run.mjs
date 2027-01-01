@@ -248,9 +248,9 @@ async function searchWorks() {
 async function panels() {
   const isRefused = (words) => maybe(async () => (await numbers()).text.replace(/\s/g, "").includes(words.replace(/\s/g, "")), 8000);
   await browser.run(page.press, "[data-s=files]");
-  check("the page says that files are closed", await isRefused("gibt diesen Ordner nicht frei"));
+  check("the page says that files are closed", await isRefused("does not share this folder"));
   await browser.run(page.press, "[data-s=terminal]");
-  check("the page says that the command line is closed", await isRefused("Die Befehlszeile ist dort nicht erlaubt"));
+  check("the page says that the command line is closed", await isRefused("The command line is not allowed there"));
   await browser.picture(join(pictures, "browser-files-and-command-line-closed.png"));
   await browser.run(page.press, "[data-s=files]");
   await browser.run(page.press, "[data-s=terminal]");
@@ -284,7 +284,7 @@ async function declined(number) {
   photograph("asking");
   await beforeAnswer("declined");
   await pressAway(words.decline);
-  check("declined: the page is told", await maybe(async () => (await numbers()).text.includes("abgelehnt"), 10_000));
+  check("declined: the page is told", await maybe(async () => /said no|was declined/.test((await numbers()).text), 10_000));
   const now = await numbers();
   check("declined: never a picture", now.frames === 0 && !now.isOpen);
   photograph("declined");

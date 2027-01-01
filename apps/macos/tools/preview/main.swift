@@ -73,7 +73,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }
-        let language = Texts.allow == "Erlauben" ? "de" : "en"
+        let language = Texts.language
         let file = "\(CommandLine.arguments[1])/\(language)-\(look)-\(page.name).png"
         return withExtendedLifetime(window) { photograph(shown, file) || draw(shown, file) }
     }
