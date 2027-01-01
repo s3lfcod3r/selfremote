@@ -1,4 +1,5 @@
 //! A message from the computer that is helped, as the core hands it over in JSON.
+use selfremote_core::assist::Assist;
 use serde::Deserialize;
 
 #[derive(Deserialize, Clone, PartialEq, Debug, Default)]
@@ -43,6 +44,7 @@ pub struct AdminEvent {
     pub state: Option<i32>,
     pub term_id: Option<u32>,
     pub data_b64: Option<String>,
+    pub assist: Option<Assist>,
 }
 
 impl AdminEvent {
@@ -87,6 +89,8 @@ mod tests {
         assert_eq!(event.req_id, Some(7));
         assert!(event.result_json.unwrap().entries.unwrap()[0].is_dir);
         assert_eq!(AdminEvent::decode(br#"{"type":"host_state","can_control":false}"#).unwrap().can_control, Some(false));
+        let chat = AdminEvent::decode(br#"{"type":"assist","assist":{"kind":"text","text":"Hallo"}}"#).unwrap();
+        assert_eq!(chat.assist, Some(Assist::Text { text: "Hallo".into() }));
         assert_eq!((AdminEvent::decode(b"[]"), AdminEvent::decode(b"{}")), (None, None));
     }
 

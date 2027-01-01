@@ -2,10 +2,12 @@
 mod block;
 mod bridge;
 mod cast;
+mod chat;
 mod clipboard;
 mod comfort;
 mod desk;
 mod encoder;
+mod facts;
 mod input;
 mod keys;
 mod libs;

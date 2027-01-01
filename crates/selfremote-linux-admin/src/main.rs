@@ -2,6 +2,8 @@
 #[path = "../../selfremote-linux/src/block.rs"]
 mod block;
 mod bridge;
+#[path = "../../selfremote-linux/src/chat.rs"]
+mod chat;
 #[path = "../../selfremote-linux/src/comfort.rs"]
 mod comfort;
 mod desk;

@@ -305,6 +305,25 @@ public sealed class MultiWindowCaptureManager : IDisposable
 
     public void SyncNow() => SyncAppWindows(forcePublish: true);
 
+    /// <summary>The screen shown as the whole desktop.</summary>
+    public ScreenArea Screen { get; private set; } = ScreenArea.Main;
+
+    /// <summary>Another source for the pictures of the screen, asked at every start of it.</summary>
+    internal Func<ScreenArea, IDesktopSource?>? OpenDesktop { get; set; }
+
+    public void ShowScreen(ScreenArea screen)
+    {
+        if (screen == Screen) return;
+        Screen = screen;
+        RestartDesktop();
+    }
+
+    /// <summary>Starts the picture of the whole desktop again, when it is being shown.</summary>
+    public void RestartDesktop()
+    {
+        if (_isSharingFullDesktop) StartFullDesktopSharing();
+    }
+
     private void StartFullDesktopSharing()
     {
         if (_engines.TryRemove(FullDesktopWindowId, out var old))
@@ -312,6 +331,7 @@ public sealed class MultiWindowCaptureManager : IDisposable
 
         var eng = new ScreenCaptureEngine
         {
+            OpenDesktop = OpenDesktop,
             DynamicResolutionEnabled = _dynamicResolutionEnabled,
             NetworkTier = _networkTier,
             LinkRttMs = _linkRttMs,
@@ -325,7 +345,7 @@ public sealed class MultiWindowCaptureManager : IDisposable
                 OnStatus?.Invoke(L10n.T("host.secure_desktop_blocked"));
             }
         };
-        _fullDesktopLogicalSize = eng.StartDesktopCapture(FullDesktopWindowId, _targetFps);
+        _fullDesktopLogicalSize = eng.StartDesktopCapture(FullDesktopWindowId, _targetFps, Screen);
         _isSharingFullDesktop = true;
         _engines[FullDesktopWindowId] = eng;
         if (_mobileActiveWindowId.HasValue)

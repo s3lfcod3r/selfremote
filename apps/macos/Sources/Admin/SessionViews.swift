@@ -6,19 +6,23 @@ struct SessionContent: View {
     @ObservedObject var session: AdminSession
     @ObservedObject var files: FilesModel
     @ObservedObject var terminal: TerminalModel
+    @ObservedObject var assist: AssistModel
     let onFullScreen: () -> Void
     let onSaveLog: (_ done: @escaping (Bool) -> Void) -> Void
-    @State private var logNote = ""
+    let onPicture: (_ done: @escaping (Bool) -> Void) -> Void
+    @State private var lineNote = ""
+    @State private var isRestartMeant = false
 
     var body: some View {
         VStack(spacing: 0) {
             bar
             line
             if session.stage == .open, !session.canControl { Warning(text: Texts.viewOnly(session.system)).padding(10) }
+            if let note = assist.desk.note { AskNotice(note: note).padding(10) }
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
                     ZStack {
-                        RemoteScreen(session: session)
+                        RemoteScreen(session: session, assist: assist)
                         cover
                     }
                     if terminal.isOpen {
@@ -29,37 +33,71 @@ struct SessionContent: View {
                 if files.isOpen {
                     Rectangle().fill(Theme.divider).frame(width: 1)
                     FilesPane(files: files).frame(width: 340)
+                } else if assist.side != .none {
+                    Rectangle().fill(Theme.divider).frame(width: 1)
+                    AssistPane(assist: assist, isOpen: session.stage == .open, system: session.system).frame(width: 300)
                 }
             }
             line
-            StatusLine(session: session, note: logNote)
+            StatusLine(session: session, note: assist.isDrawing ? Texts.drawHint : lineNote)
         }
         .background(Theme.card)
         .foregroundStyle(Theme.text)
         .tint(Theme.accent)
+        // There is room for one of them beside the picture.
+        .onChange(of: assist.side) { _, side in if side != .none { files.close() } }
+        .alert(Texts.restartTitle, isPresented: $isRestartMeant) {
+            Button(Texts.restart, role: .destructive) { assist.ask(.restart) }
+            Button(Texts.cancel, role: .cancel) {}
+        } message: {
+            Text(Texts.restartText)
+        }
     }
 
     private var line: some View { Rectangle().fill(Theme.divider).frame(height: 1) }
 
+    /// In a small window only the signs.
     private var bar: some View {
+        ViewThatFits(in: .horizontal) {
+            buttons
+            buttons.environment(\.showsBarNames, false)
+        }
+        .frame(height: 54)
+    }
+
+    private func toggleFiles() {
+        if files.isOpen { return files.close() }
+        assist.show(.none)
+        files.open()
+    }
+
+    private var buttons: some View {
         HStack(spacing: 4) {
             BarButton(icon: session.hasSound ? "speaker.wave.2" : "speaker.slash", name: Texts.sound, isOn: session.hasSound) {
                 session.setSound(!session.hasSound)
             }
-            BarButton(icon: "folder", name: Texts.files, isOn: files.isOpen) { files.isOpen ? files.close() : files.open() }
+            BarButton(icon: "folder", name: Texts.files, isOn: files.isOpen, action: toggleFiles)
             if session.system.hasTerminal {
                 BarButton(icon: "terminal", name: Texts.terminal, isOn: terminal.isOpen) { terminal.isOpen ? terminal.close() : terminal.open() }
             }
             KeysMenu(session: session)
-            BarButton(icon: "arrow.up.left.and.arrow.down.right", name: Texts.fullScreen, isOn: false, action: onFullScreen)
-            Spacer(minLength: 8)
-            BarButton(icon: "square.and.arrow.down", name: Texts.saveLog, isOn: false) {
-                onSaveLog { isSaved in logNote = isSaved ? Texts.logSavedShort : Texts.logFailed }
+            if assist.desk.hasChoice { ScreenMenu(assist: assist) }
+            if assist.canDraw {
+                BarButton(icon: "pencil.tip", name: Texts.draw, isOn: assist.isDrawing) { assist.setDrawing(!assist.isDrawing) }
             }
+            if assist.canChat || assist.side == .chat {
+                ChatButton(assist: assist, chat: assist.chat) { assist.show(assist.side == .chat ? .none : .chat) }
+            }
+            BarButton(icon: "arrow.up.left.and.arrow.down.right", name: Texts.fullScreen, isOn: false, action: onFullScreen)
+            MoreMenu(session: session, assist: assist, onRestart: { isRestartMeant = true }, onPicture: {
+                onPicture { isSaved in lineNote = isSaved ? Texts.pictureSaved : Texts.didNotWork }
+            }, onSaveLog: {
+                onSaveLog { isSaved in lineNote = isSaved ? Texts.logSavedShort : Texts.logFailed }
+            })
+            Spacer(minLength: 8)
             Button(Texts.disconnect) { session.end() }.buttonStyle(EndButton())
         }
         .padding(.horizontal, 10)
-        .frame(height: 54)
     }
 
     @ViewBuilder private var cover: some View {
@@ -85,18 +123,35 @@ private struct Cover: View {
     }
 }
 
-private struct BarLabel: View {
+private struct BarNamesKey: EnvironmentKey { static let defaultValue = true }
+
+extension EnvironmentValues {
+    var showsBarNames: Bool {
+        get { self[BarNamesKey.self] }
+        set { self[BarNamesKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// A menu that looks like the buttons beside it.
+    func barMenu(_ name: String) -> some View {
+        menuStyle(.borderlessButton).fixedSize().padding(.horizontal, 10).help(name).accessibilityLabel(name)
+    }
+}
+
+struct BarLabel: View {
     let icon: String
     let name: String
+    @Environment(\.showsBarNames) private var showsName
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: icon).font(.system(size: 14, weight: .medium))
-            Text(name).font(Theme.font(14)).lineLimit(1).fixedSize()
+            if showsName { Text(name).font(Theme.font(14)).lineLimit(1).fixedSize() }
         }
     }
 }
 
-private struct BarButton: View {
+struct BarButton: View {
     let icon: String
     let name: String
     let isOn: Bool
@@ -114,6 +169,7 @@ private struct BarButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
+        .help(name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
@@ -140,9 +196,7 @@ private struct KeysMenu: View {
         } label: {
             BarLabel(icon: "keyboard", name: Texts.keys)
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .padding(.horizontal, 10)
+        .barMenu(Texts.keys)
     }
 }
 

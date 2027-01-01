@@ -57,6 +57,7 @@ public partial class MainWindow : Window
         public required System.Windows.Controls.Button BtnTerminal { get; init; }
         public required System.Windows.Controls.Button BtnDisc { get; init; }
         public required TextBlock StatusLine { get; init; }
+        public required AssistCardRefs Assist { get; init; }
         public required ScrollViewer AppsScroller { get; init; }
         public required StackPanel AppsRow { get; init; }
         public bool UpdatingUi { get; set; }
@@ -819,9 +820,11 @@ public partial class MainWindow : Window
         col.Children.Add(topRow);
 
         var toolRow = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-        foreach (var tool in new UIElement[] { btnDesk, btnFiles, btnTerminal, btnRefresh, btnAudio, chkMuteHost })
+        var assist = CreateAssistCardRefs(sess);
+        foreach (var tool in new UIElement[] { btnDesk, btnFiles, btnTerminal, assist.Chat, assist.More, btnRefresh, btnAudio, chkMuteHost })
             toolRow.Children.Add(tool);
         col.Children.Add(toolRow);
+        col.Children.Add(assist.Notice);
 
         var statusLine = new TextBlock
         {
@@ -862,6 +865,7 @@ public partial class MainWindow : Window
             BtnTerminal = btnTerminal,
             BtnDisc = btnDisc,
             StatusLine = statusLine,
+            Assist = assist,
             AppsScroller = scroller,
             AppsRow = appsRow
         };
@@ -920,6 +924,7 @@ public partial class MainWindow : Window
             refs.BtnFiles.IsEnabled = sess.IsConnected;
             refs.BtnTerminal.Content = L10n.T("home.terminal");
             refs.BtnTerminal.IsEnabled = sess.IsConnected;
+            UpdateAssistCard(refs.Assist, sess.Assist);
 
             refs.BtnDisc.Content = sess.IsConnecting ? L10n.T("btn.cancel_connect") : L10n.T("btn.disconnect");
 
@@ -1101,7 +1106,7 @@ public partial class MainWindow : Window
                 filtered.Select(d =>
                 {
                     var s = _state.GetSession(d.Id);
-                    return $"{d.Id}\t{s?.IsConnected == true}\t{s?.IsConnecting == true}";
+                    return $"{d.Id}\t{s?.IsConnected == true}\t{s?.IsConnecting == true}\t{CanWake(d)}";
                 })
             );
 
@@ -1387,6 +1392,8 @@ public partial class MainWindow : Window
         }
 
         col.Children.Add(actions);
+        if (CanWake(initialDev))
+            col.Children.Add(CreateWakeButton(initialDev, new Thickness(8, 6, 8, 6), new Thickness(0, 6, 0, 0)));
         card.Child = col;
         return new ManagedDeviceCardRefs
         {

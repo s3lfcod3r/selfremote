@@ -8,6 +8,7 @@ import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { issue, newKey, root } from "../../../../container/test/keys.mjs";
+import { adminAssist, adminDraws } from "./assist.mjs";
 import { savedLogs } from "./evidence.mjs";
 import { copied, copyText, hands } from "./hands.mjs";
 import { startServer } from "./server.mjs";
@@ -206,6 +207,7 @@ async function controlHelp(number) {
 
   if (screen.width < STAGE_WIDTH + LEAST_WIDTH) notTested("mouse in the picture", "the screen is too small for both windows");
   else await pointAndType();
+  await adminDraws({ admin, desk, at: shownAt(stage.click_at), clicks: () => stageLog().filter((line) => line.click).length });
   await closedTools();
   await viewOnly();
   await admin.pressUntil("Disconnect", isHome);
@@ -272,6 +274,8 @@ async function controlStandIn() {
   await clipboard();
   await files(host, shared);
   await terminal(host, shared);
+  await pause(TOOL_PAUSE_MS);
+  await adminAssist({ admin, desk, host, events, toolPause: TOOL_PAUSE_MS });
   await stop(host, "SIGKILL");
   check("line lost: the window says so and tries again", await maybe(() => admin.says("Connection interrupted"), 30_000));
   admin.photograph("session-interrupted");
@@ -408,7 +412,7 @@ async function terminal(host, shared) {
 /* ---------- the log ---------- */
 const LOG_LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} (${[
   "start", "key saved", "connecting", "connected", "asked", "control (on|off)", "interrupted", "resumed", "way (lan|direct|relay)",
-  "(files|terminal) (asked|on|off)", "picture fps=\\d+ size=\\d+x\\d+ kbps=\\d+ rtt=\\d+", "ended by=(person|lost)", "problem [a-z-]+ code=-?\\d+",
+  "(files|terminal|info|restart|elevate) (asked|on|off)", "picture fps=\\d+ size=\\d+x\\d+ kbps=\\d+ rtt=\\d+", "ended by=(person|lost)", "problem [a-z-]+ code=-?\\d+",
 ].join("|")})$`);
 
 async function saveLog(numbers, deviceKey) {
@@ -431,12 +435,12 @@ async function saveLog(numbers, deviceKey) {
   const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
   check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
   const missing = ["start", "connecting", "asked", "connected", "way ", "picture fps=", "control off", "control on", "files asked", "files on",
-    "files off", "terminal asked", "terminal on", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
+    "files off", "terminal asked", "terminal on", "terminal off", "info asked", "info on", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
     .filter((word) => !body.includes(` ${word}`));
   check("log: tells what happened", !missing.length, missing.join(", "));
   const secrets = { "server address": new URL(server.address).host, "server name": "127.0.0.1", "server key": server.root, "device key": deviceKey,
     "home folder": homedir(), "user name": userInfo().username, "computer name": hostname(), "name of the other computer": "core-check",
-    "typed text": TYPED, "file name": "probe.txt", "test word": token };
+    "typed text": TYPED, "file name": "probe.txt", "test word": token, chat: "chat from" };
   numbers.forEach((number, i) => Object.assign(secrets, { [`number ${i + 1}`]: number, [`number ${i + 1} in groups`]: number.replace(/(...)(?=.)/g, "$1 ") }));
   for (const [name, secret] of Object.entries(secrets)) check(`log: no ${name}`, secret && !text.includes(secret));
   check("the window says that the log is saved", await maybe(() => admin.says("Saved."), 5000));

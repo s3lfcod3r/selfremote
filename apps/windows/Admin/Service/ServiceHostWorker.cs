@@ -280,8 +280,11 @@ public sealed class ServiceHostWorker : IDisposable
             _hostBridge.SendBadgeUpdate(bid, badge);
     }
 
+    private OwnComputer _ownComputer = null!;
+
     private void SetupHostCallbacks()
     {
+        _ownComputer = new OwnComputer(_hostBridge, _captureManager, _inputInjector);
         _hostBridge.OnStatus = msg =>
         {
             _dispatcher.BeginInvoke(() =>
@@ -300,6 +303,7 @@ public sealed class ServiceHostWorker : IDisposable
                     RefreshIdentitySnapshot();
                     _clipboardSync.Start();
                     PushHostAppListToClient();
+                    _ownComputer.Connected();
                     _notificationMonitor.Start();
                     _captureManager.RequestAllKeyframes();
                 }
@@ -470,6 +474,9 @@ public sealed class ServiceHostWorker : IDisposable
                     }
                     break;
                 }
+                case "assist":
+                    _dispatcher.BeginInvoke(() => _ownComputer.Handle(evt.Assist));
+                    break;
                 default:
                     _inputInjector.HandleControlEvent(evt);
                     break;

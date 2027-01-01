@@ -7,6 +7,7 @@ WORKDIR /build
 COPY proto ./proto
 COPY crates/selfremote-web ./crates/selfremote-web
 COPY crates/selfremote-core/src/transport/delivery.rs ./crates/selfremote-core/src/transport/
+COPY crates/selfremote-core/src/assist.rs ./crates/selfremote-core/src/
 RUN RUSTFLAGS='--cfg getrandom_backend="wasm_js"' cargo build --locked --release \
       --manifest-path crates/selfremote-web/Cargo.toml --target wasm32-unknown-unknown \
   && wasm-bindgen --target web --no-typescript --out-dir /pkg \

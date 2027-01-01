@@ -49,6 +49,14 @@ final class Gallery: NSObject, NSApplicationDelegate {
         ("15-unreachable", { $0.page = result(.unreachable) }),
         ("16-ended", { $0.page = .result(title: Texts.endedTitle, text: Texts.lostText, canRepeat: true) }),
         ("17-log-saved", { $0.logState = .saved }),
+        ("18-returning", { $0.page = .returning; $0.callName = devices[0].name }),
+        ("19-wake", { model in
+            var asleep = devices[0]
+            asleep.wakeMacs = ["02:00:00:00:00:01"]
+            model.devices = [asleep, devices[1]]
+            model.online = ["444555666"]
+            model.wakeNote = Texts.wakeSent
+        }),
     ]
 
     private static let sessions: [Session] = [
@@ -73,7 +81,41 @@ final class Gallery: NSObject, NSApplicationDelegate {
             screen.feed(Data("test@example:~$ \u{1B}[32mls\u{1B}[0m\r\nBilder  Dokumente  notiz.txt\r\ntest@example:~$ ".utf8))
             session.terminal.screen = screen
         }),
+        ("30-offers", { $0.assist.receive(.host(offer)) }),
+        ("31-drawing", { $0.assist.receive(.host(offer)); $0.assist.setDrawing(true) }),
+        ("32-chat", { session in
+            session.assist.receive(.host(offer))
+            session.assist.receive(.text(Texts.isGerman ? "Ich sehe den Kreis." : "I can see the circle."))
+            session.assist.show(.chat)
+        }),
+        ("33-chat-unread", { session in
+            session.assist.receive(.host(offer))
+            session.assist.receive(.text("Hallo"))
+        }),
+        ("34-question-waiting", { ask($0, .restart, .waiting) }),
+        ("35-question-denied", { ask($0, .elevate, .denied) }),
+        ("36-facts", { ask($0, .info, .done) }),
+        ("37-restarting", { ask($0, .restart, .done) }),
     ]
+
+    private static var offer: AssistHost {
+        var host = AssistHost()
+        (host.canChat, host.canDraw, host.canInfo, host.canRestart, host.canElevate) = (true, true, true, true, true)
+        host.screens = [AssistScreen(id: 1, name: "DELL U2720Q", width: 2560, height: 1440, isMain: true),
+                        AssistScreen(id: 2, name: "LG", width: 1920, height: 1080, isMain: false)]
+        host.screen = 1
+        return host
+    }
+
+    private static func ask(_ session: AdminSession, _ what: AssistWhat, _ outcome: AssistOutcome) {
+        session.assist.receive(.host(offer))
+        session.assist.ask(what)
+        let facts = AssistFacts(system: "Windows 11 Pro 25H2", computer: "TESTPC", processor: "AMD Ryzen 7 7800X3D", memoryBytes: 34_359_738_368,
+                                memoryFreeBytes: 12_884_901_888, disks: [AssistDisk(name: "C:", totalBytes: 999_000_000_000, freeBytes: 312_000_000_000)],
+                                runningS: 183_600)
+        session.assist.receive(.answer(AssistAnswer(what: what, outcome: outcome, number: what == .restart ? "123456789" : "",
+                                                    facts: what == .info ? facts : nil)))
+    }
 
     private static var listing: RemoteListing {
         var listing = RemoteListing()

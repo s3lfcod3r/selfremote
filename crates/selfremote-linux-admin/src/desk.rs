@@ -1,4 +1,5 @@
 //! Everything the desktop offers over D-Bus: choosing files, dark or light, keeping the screen on. One thread of its own.
+use std::io::{Cursor, Write};
 use std::mem::ManuallyDrop;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,8 +12,11 @@ use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 use crate::comfort::{follow_colors, Awake};
 use crate::log::{self, Problem};
+use crate::logic::assist::photo_name;
 use crate::save::{self, Saving};
+use crate::system::Moment;
 use crate::texts;
+use crate::video::Picture;
 
 const STOP_PATIENCE: Duration = Duration::from_secs(1);
 
@@ -23,7 +27,7 @@ pub enum Purpose { Key, SendFiles, SendFolder, Fetch }
 pub enum Choice { Picked(Vec<PathBuf>), Cancelled, /** there is no window for it on this computer */ Impossible }
 
 type Tell<T> = Box<dyn FnOnce(T) + Send>;
-enum Command { Awake(bool), Choose(Purpose, Tell<Choice>), Save(Tell<Saving>), Quit(mpsc::Sender<()>) }
+enum Command { Awake(bool), Choose(Purpose, Tell<Choice>), Save(Tell<Saving>), SavePhoto(Picture, Tell<Saving>), Quit(mpsc::Sender<()>) }
 
 pub struct Desk { commands: UnboundedSender<Command>, is_dark: Arc<AtomicBool> }
 
@@ -47,6 +51,10 @@ impl Desk {
     pub fn keep_awake(&self, is_on: bool) { let _ = self.commands.send(Command::Awake(is_on)); }
     pub fn save_log(&self, tell: impl FnOnce(Saving) + Send + 'static) { let _ = self.commands.send(Command::Save(Box::new(tell))); }
 
+    pub fn save_photo(&self, picture: Picture, tell: impl FnOnce(Saving) + Send + 'static) {
+        let _ = self.commands.send(Command::SavePhoto(picture, Box::new(tell)));
+    }
+
     pub fn choose(&self, purpose: Purpose, tell: impl FnOnce(Choice) + Send + 'static) {
         let _ = self.commands.send(Command::Choose(purpose, Box::new(tell)));
     }
@@ -69,12 +77,32 @@ async fn run(mut commands: UnboundedReceiver<Command>) {
             // The person may take a while, everything else goes on.
             Command::Choose(purpose, tell) => { tokio::task::spawn_local(async move { tell(choose(purpose).await) }); }
             Command::Save(tell) => { tokio::task::spawn_local(async move { tell(save::save().await) }); }
+            Command::SavePhoto(picture, tell) => { tokio::task::spawn_local(async move { tell(save_photo(picture).await) }); }
             Command::Quit(done) => {
                 if let Some(awake) = awake.take() { awake.stop().await; }
                 let _ = done.send(());
             }
         }
     }
+}
+
+async fn save_photo(picture: Picture) -> Saving {
+    let name = photo_name(&Moment::now().stamp());
+    let Ok(Some(png)) = tokio::task::spawn_blocking(move || png(picture)).await else {
+        log::problem(Problem::Save, 0);
+        return Saving::Failed;
+    };
+    save::keep(texts::photo(), &name, |mut file| {
+        file.write_all(&png)?;
+        file.sync_all()
+    }).await
+}
+
+fn png(picture: Picture) -> Option<Vec<u8>> {
+    let all = image::RgbaImage::from_raw(picture.size.0, picture.size.1, picture.pixels)?;
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(all).into_rgb8().write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(png.into_inner())
 }
 
 async fn choose(purpose: Purpose) -> Choice {

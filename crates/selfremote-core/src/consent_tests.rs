@@ -328,6 +328,7 @@ async fn allow_tool(gate: &Arc<ConsentGate>, client: &mut Side, tool: Tool) {
     let works = match tool {
         Tool::Files => files_work(client, 90).await,
         Tool::Terminal => terminal_works(client, 90).await,
+        other => panic!("{other:?} is a matter of the app"),
     };
     assert!(!works, "open without a question");
     assert_eq!(gate.status().question, Some(tool));
@@ -569,4 +570,82 @@ async fn the_admin_can_tell_a_goodbye_from_a_broken_line() {
         .expect("the session goes on");
     assert!(client.0.said_goodbye(), "the goodbye is not seen");
     assert!(!host.0.said_goodbye(), "only the other side can say it");
+}
+
+fn assist(kind: Kind) -> Payload {
+    Payload::Assist(pb::Assist { kind: Some(kind) })
+}
+
+/// Asks for something and returns what the core answers on its own: 0 waiting, 1 denied, 2 busy, 5 unsupported.
+async fn ask(client: &mut Side, what: pb::AssistWhat) -> u32 {
+    client.0.send_control(&env(assist(Kind::Ask(what as i32)))).await.unwrap();
+    match reply(client, |p| matches!(p, Payload::Assist(a) if matches!(a.kind, Some(Kind::Answer(_))))).await {
+        Payload::Assist(pb::Assist { kind: Some(Kind::Answer(answer)) }) => {
+            assert_eq!(answer.what, what as i32);
+            answer.outcome
+        }
+        _ => unreachable!(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn restart_rights_and_facts_each_have_their_own_question() {
+    let (gate, mut host, mut client) = connected(Permission::Control).await;
+    // A question the app cannot show would only stand in the way.
+    assert_eq!(ask(&mut client, pb::AssistWhat::Restart).await, 5);
+    assert!(gate.status().question.is_none());
+
+    gate.offer(&[Tool::Info, Tool::Restart, Tool::Elevate]);
+    assert_eq!(ask(&mut client, pb::AssistWhat::Elevate).await, 0);
+    assert_eq!(gate.status().question, Some(Tool::Elevate));
+    assert_eq!(ask(&mut client, pb::AssistWhat::Info).await, 2);
+    assert!(!arrives(&client, &mut host, click()).await);
+    assert!(!gate.set_tool(Tool::Restart, true) && gate.set_tool(Tool::Elevate, true));
+    assert!(gate.status().elevate_allowed && !gate.status().info_allowed);
+    // From now on the app decides.
+    assert!(arrives(&client, &mut host, assist(Kind::Ask(pb::AssistWhat::Elevate as i32))).await);
+
+    // One yes is one restart.
+    for _ in 0..2 {
+        assert_eq!(ask(&mut client, pb::AssistWhat::Restart).await, 0);
+        assert!(gate.set_tool(Tool::Restart, true));
+    }
+    assert_eq!(ask(&mut client, pb::AssistWhat::Restart).await, 0);
+    assert!(gate.set_tool(Tool::Restart, false));
+    assert_eq!(ask(&mut client, pb::AssistWhat::Restart).await, 1);
+
+    gate.set_control(false);
+    assert!(!gate.status().elevate_allowed);
+    assert_eq!(ask(&mut client, pb::AssistWhat::Elevate).await, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn watching_allows_chat_and_drawing_but_no_question_is_covered() {
+    let (gate, mut host, mut client) = connected(Permission::View).await;
+    gate.offer(&[Tool::Info, Tool::Restart]);
+    let stroke = || assist(Kind::Stroke(pb::AssistStroke { points: vec![0.5, 0.5], ..Default::default() }));
+    for payload in [stroke(), assist(Kind::Text("Hallo".into())), assist(Kind::Screen(2)),
+        assist(Kind::Ask(pb::AssistWhat::Host as i32))] {
+        assert!(arrives(&client, &mut host, payload).await);
+    }
+    // Only the helped side says what it offers and what the person decided.
+    for payload in [assist(Kind::Host(Default::default())), assist(Kind::Answer(Default::default()))] {
+        assert!(!arrives(&client, &mut host, payload).await);
+    }
+    assert_eq!(ask(&mut client, pb::AssistWhat::Restart).await, 1);
+    assert_eq!(ask(&mut client, pb::AssistWhat::Info).await, 0);
+    assert!(!arrives(&client, &mut host, stroke()).await);
+    assert!(arrives(&client, &mut host, assist(Kind::Text("noch da?".into()))).await);
+    assert!(gate.set_tool(Tool::Info, true) && gate.status().info_allowed);
+    assert!(arrives(&client, &mut host, stroke()).await);
+}
+
+#[test]
+fn the_number_after_a_restart_is_known_before() {
+    let (secret, number) = DeviceIdentity::prepare_return();
+    let back = DeviceIdentity::for_return(&secret).unwrap();
+    assert_eq!(back.device_code, number);
+    assert!(back.consent.is_some() && !back.is_admin_device());
+    assert_ne!(DeviceIdentity::prepare_return().1, number);
+    assert!(DeviceIdentity::for_return("no key").is_none());
 }

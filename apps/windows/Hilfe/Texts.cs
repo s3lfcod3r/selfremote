@@ -80,6 +80,27 @@ internal static class Texts
     public static string AskTerminalText => Pick(
         "Damit kann die andere Person Befehle ausführen und alles an diesem Computer ändern. Solange du hier nicht antwortest, reagieren ihre Maus und Tastatur nicht.",
         "With it the other person can run commands and change anything on this computer. Until you answer, their mouse and keyboard do nothing.");
+    public static string AskInfo => Pick("Angaben zu diesem Computer zeigen?", "Show facts about this computer?");
+    public static string AskInfoText => Pick(
+        "Die andere Person sieht dann das System, den Arbeitsspeicher und wie voll die Laufwerke sind. Deine Dateien sieht sie dadurch nicht.",
+        "The other person then sees the system, the memory and how full the drives are. This does not show your files.");
+    public static string AskRestart => Pick("Diesen Computer neu starten?", "Restart this computer?");
+    public static string AskRestartText => Pick(
+        "Speichere bitte vorher alles. Nach dem Anmelden öffnet sich dieses Programm einmal von selbst und fragt dich wieder.",
+        "Please save everything first. After you sign in, this program opens once by itself and asks you again.");
+    public static string AskRights => Pick("Admin-Rechte erlauben?", "Allow administrator rights?");
+    public static string AskRightsText => Pick(
+        "Die andere Person kann dann auch Abfragen von Windows und Programme mit Admin-Rechten bedienen. Windows fragt dich danach noch einmal. Mit dem Ende der Fernhilfe ist es vorbei.",
+        "The other person can then also use questions of Windows and programs with administrator rights. Windows will ask you once more. It ends together with the remote help.");
+    public static string RightsAllowed => Pick("Admin-Rechte sind freigegeben", "Administrator rights are shared");
+    public static string RightsAsking => Pick("Windows fragt dich gleich nach deiner Zustimmung", "Windows is about to ask for your consent");
+    public static string Messages => Pick("Nachrichten", "Messages");
+    public static string NewMessage => Pick("Neue Nachricht", "New message");
+    public static string YourMessage => Pick("Deine Nachricht", "Your message");
+    public static string Send => Pick("Senden", "Send");
+    public static string Back => Pick(
+        "Der Computer wurde neu gestartet. Sobald sich die andere Person wieder meldet, wirst du gefragt. Schließt du das Fenster, ist alles aus.",
+        "The computer was restarted. As soon as the other person is back, you will be asked. Closing this window ends everything.");
     public static string Block => Pick("Sperren", "Block");
     public static string FilesAllowed => Pick("Deine Dateien sind freigegeben", "Your files are shared");
     public static string TerminalAllowed => Pick("Die Befehlszeile ist freigegeben", "The command line is shared");

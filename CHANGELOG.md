@@ -7,6 +7,20 @@ Neueste Version zuerst.
 
 ---
 
+## 1.6.0 · January 2027
+- 🇬🇧 New during a session: switch between the screens of the other computer, draw on its screen to point something out, write messages to each other, and save the picture as a file. Drawing and messages also work with “View only”.
+- 🇩🇪 Neu in der Sitzung: zwischen den Bildschirmen des anderen Computers wechseln, auf seinem Bildschirm etwas zeigen und einzeichnen, euch Nachrichten schreiben und das Bild als Datei speichern. Zeichnen und Nachrichten gehen auch bei „Nur zusehen“.
+- 🇬🇧 New: facts about the other computer (system, memory, how full the drives are). The person has to allow it. Names of accounts and serial numbers are never sent.
+- 🇩🇪 Neu: Angaben zum anderen Computer (System, Arbeitsspeicher, wie voll die Laufwerke sind). Die Person muss das erlauben. Benutzernamen und Seriennummern werden nie übertragen.
+- 🇬🇧 New on Windows: restart and come back. Once the person allowed it, the computer restarts, the help program opens once by itself after signing in, and the person is asked again. What is stored for that is encrypted, good for 30 minutes and used up by the first start.
+- 🇩🇪 Neu unter Windows: neu starten und wiederkommen. Hat die Person es erlaubt, startet der Computer neu, das Hilfe-Programm öffnet sich nach dem Anmelden einmal von selbst, und die Person wird wieder gefragt. Was dafür gespeichert wird, ist verschlüsselt, gilt 30 Minuten und ist nach dem ersten Start verbraucht.
+- 🇬🇧 🔒 New on Windows: administrator rights. When the person allows it and then also agrees in the question of Windows, you can use such questions and programs with administrator rights. It ends with the session or with “Block”, and nothing stays installed.
+- 🇩🇪 🔒 Neu unter Windows: Admin-Rechte. Erlaubt die Person es und stimmt danach auch der Abfrage von Windows zu, kannst du solche Abfragen und Programme mit Admin-Rechten bedienen. Mit der Sitzung oder mit „Sperren“ ist es vorbei, und es bleibt nichts installiert.
+- 🇬🇧 New in the admin programs: wake up your own computers with permanent access. This only works in the same network, and the computer has to support it. Not in the browser.
+- 🇩🇪 Neu in den Admin-Programmen: eigene Rechner mit Dauerzugriff aufwecken. Das klappt nur im selben Netz, und der Rechner muss es können. Im Browser gibt es das nicht.
+- 🇬🇧 The new buttons only appear when the program on the other side knows them.
+- 🇩🇪 Die neuen Knöpfe erscheinen nur, wenn das Programm auf der anderen Seite sie kennt.
+
 ## 1.5.0 · January 2027
 - 🇬🇧 One number for everything: from now on the server and all programs carry the same version, even if one of them has not changed.
 - 🇩🇪 Eine Nummer für alles: Ab jetzt tragen der Server und alle Programme dieselbe Version, auch wenn sich an einem davon nichts geändert hat.

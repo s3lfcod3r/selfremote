@@ -23,7 +23,11 @@ internal sealed record HelpScreen(
     VoiceState Voice = VoiceState.Quiet,
     bool FilesAllowed = false,
     bool TerminalAllowed = false,
-    HelpTool Question = HelpTool.None);
+    HelpTool Question = HelpTool.None,
+    bool InfoAllowed = false,
+    RightsState Rights = RightsState.Off,
+    bool HasUnread = false,
+    bool IsBack = false);
 
 public partial class HelpWindow : Window
 {
@@ -44,6 +48,7 @@ public partial class HelpWindow : Window
     internal event Action<HelpTool, bool>? ToolAnswered;
     private bool _showing;
     internal event Action? EndRequested;
+    internal event Action? ChatRequested;
     internal event Action? RestartRequested;
 
     /// `server` is shown when the program does not belong to a fixed one.
@@ -101,7 +106,7 @@ public partial class HelpWindow : Window
         CopyButton.Opacity = ready ? 1 : 0.45;
         CopyLabel.Text = Texts.CopyNumber;
         Dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, ready ? "OnlineGreen" : "NeutralDot");
-        ReadyText.Text = ready ? Texts.Ready : Texts.FetchingNumber;
+        ReadyText.Text = !ready ? Texts.FetchingNumber : screen.IsBack ? Texts.Back : Texts.Ready;
     }
 
     private void RenderMessage(HelpView view)
@@ -145,6 +150,13 @@ public partial class HelpWindow : Window
         Show(TerminalRow, screen.TerminalAllowed);
         FilesText.Text = screen.FilesOpen ? Texts.FilesOpen : Texts.FilesAllowed;
         TerminalText.Text = screen.TerminalOpen ? Texts.TerminalOpen : Texts.TerminalAllowed;
+        Show(RightsRow, screen.Rights != RightsState.Off);
+        Show(RightsButton, screen.Rights == RightsState.On);
+        Show(SmallRights, screen.Rights == RightsState.On);
+        RightsText.Text = screen.Rights == RightsState.On ? Texts.RightsAllowed : Texts.RightsAsking;
+        Show(ChatDot, screen.HasUnread);
+        Show(SmallChat, screen.HasUnread);
+        ChatLabel.Text = screen.HasUnread ? Texts.NewMessage : Texts.Messages;
         RenderQuestion(screen.Question);
     }
 
@@ -152,9 +164,15 @@ public partial class HelpWindow : Window
     {
         Show(QuestionPanel, question != HelpTool.None);
         Show(SwitchPanel, question == HelpTool.None);
-        bool isFiles = question == HelpTool.Files;
-        QuestionTitle.Text = isFiles ? Texts.AskFiles : Texts.AskTerminal;
-        QuestionText.Text = isFiles ? Texts.AskFilesText : Texts.AskTerminalText;
+        (QuestionTitle.Text, QuestionText.Text) = question switch
+        {
+            HelpTool.Files => (Texts.AskFiles, Texts.AskFilesText),
+            HelpTool.Terminal => (Texts.AskTerminal, Texts.AskTerminalText),
+            HelpTool.Info => (Texts.AskInfo, Texts.AskInfoText),
+            HelpTool.Restart => (Texts.AskRestart, Texts.AskRestartText),
+            HelpTool.Elevate => (Texts.AskRights, Texts.AskRightsText),
+            _ => ("", "")
+        };
     }
 
     /// Moves the window where the person expects it: in front for a question, into the corner during a session.
@@ -253,6 +271,8 @@ public partial class HelpWindow : Window
     private void OnToolAllow(object sender, RoutedEventArgs e) => AnswerTool(true);
     private void OnToolDecline(object sender, RoutedEventArgs e) => AnswerTool(false);
     private void OnFilesOff(object sender, RoutedEventArgs e) => ToolAnswered?.Invoke(HelpTool.Files, false);
+    private void OnRightsOff(object sender, RoutedEventArgs e) => ToolAnswered?.Invoke(HelpTool.Elevate, false);
+    private void OnChat(object sender, RoutedEventArgs e) => ChatRequested?.Invoke();
     private void OnTerminalOff(object sender, RoutedEventArgs e) => ToolAnswered?.Invoke(HelpTool.Terminal, false);
 
     private void AnswerTool(bool allowed)

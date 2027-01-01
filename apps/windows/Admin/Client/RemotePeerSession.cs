@@ -19,7 +19,7 @@ public enum RemoteSessionPhase
 /// Independent remote Host session allowing a single Windows SelfRemote Client to simultaneously connect to
 /// and control MULTIPLE remote Macs and/or Windows PCs side-by-side without window ID or Taskbar collisions!
 /// </summary>
-public sealed class RemotePeerSession : ObservableBase, IDisposable
+public sealed partial class RemotePeerSession : ObservableBase, IDisposable
 {
     public string Id { get; }
     public int SessionIndex { get; }
@@ -27,6 +27,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
     public FastVideoRouter VideoRouter { get; } = new();
     public AudioStreamPlayer AudioPlayer { get; } = new();
     public RemoteTools Tools { get; }
+    public RemoteAssist Assist { get; }
 
     private string _alias;
     public string Alias
@@ -428,6 +429,8 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
         _port = port;
         Bridge = new SelfRemoteBridge(configDir: configDir);
         Tools = new RemoteTools(this);
+        Assist = new RemoteAssist(this);
+        Assist.Changed += () => OnStateMutated?.Invoke();
         if (wanConfig != null)
             Bridge.SetWanConfig(wanConfig);
 
@@ -495,8 +498,8 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
             {
                 string localizedMsg = L10n.TranslateCoreMessage(msg);
-                StatusMessage = localizedMsg;
                 IsAwaitingConsent = msg == L10n.AwaitingConsent;
+                StatusMessage = IsReturning && !IsAwaitingConsent ? L10n.T("assist.restart_wait") : localizedMsg;
                 _isHelpProgram |= IsAwaitingConsent;
                 OnStatusLog?.Invoke($"[{Alias}] {localizedMsg}");
                 SelfRemoteLogger.Shared.Info("CLIENT", $"[{Alias}] {msg}");
@@ -519,7 +522,10 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                     _autoReconnectAttempt = 0;
                     _pendingReconnectOnScreenWake = false;
                     HasActiveSession = true;
+                    FinishReturn();
+                    StatusMessage = localizedMsg;
                     Phase = RemoteSessionPhase.Connected;
+                    Assist.OnConnected();
                     foreach (var pw in _proxyWindows.Values)
                         pw.SetReconnectingState(false, "");
                     AudioPlayer.SetMuted(_isAudioMuted);
@@ -561,7 +567,11 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                     bool isAuthReauthNeeded = _lastConnectUsedEmptyPassword && isAnyAuthRejected;
                     string reason = isAuthReauthNeeded ? L10n.T("sess.reauth_pin_needed") : L10n.TranslateCoreMessage(rawReason);
                     ConnectingStartedAtUtc = null;
-                    if (HasActiveSession && !isAnyAuthRejected && !_isHelpProgram)
+                    if (ContinueReturn(rawReason, reason))
+                    {
+                        // The computer is still starting, or the search is over.
+                    }
+                    else if (HasActiveSession && !isAnyAuthRejected && !_isHelpProgram)
                     {
                         PrepareProxiesForReconnect(reason);
                         Phase = RemoteSessionPhase.Connecting;
@@ -586,7 +596,11 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                     ConnectingStartedAtUtc = null;
                     _lastLinkTier = null;
                     _lastLinkRttMs = 0;
-                    if (HasActiveSession && _isHelpProgram)
+                    if (BeginReturn())
+                    {
+                        // It restarts on purpose and comes back with the number it named.
+                    }
+                    else if (HasActiveSession && _isHelpProgram)
                     {
                         // Its number was good for this one session. Dialing again would only fail.
                         HasActiveSession = false;
@@ -618,6 +632,11 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
                 }
                 else if (IsConnecting)
                 {
+                    if (IsReturning && IsAwaitingConsent)
+                    {
+                        foreach (var pw in _proxyWindows.Values)
+                            pw.SetReconnectingState(true, localizedMsg);
+                    }
                     OnStateMutated?.Invoke();
                 }
             });
@@ -627,7 +646,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
         {
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
             {
-                if (Tools.Handle(evt)) return;
+                if (Tools.Handle(evt) || Assist.Handle(evt)) return;
                 switch (evt.Type)
                 {
                     case "link_quality":
@@ -891,6 +910,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
     {
         string trimmedPassword = (password ?? "").Trim();
         CancelAutoReconnect();
+        ForgetReturn();
         _autoReconnectAttempt = 0;
         _pendingReconnectOnScreenWake = false;
         if (IsConnected || HasActiveSession || _proxyWindows.Count > 0 || _knownWindows.Count > 0)
@@ -921,6 +941,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
     public void Disconnect()
     {
         CancelAutoReconnect();
+        ForgetReturn();
         _autoReconnectAttempt = 0;
         _pendingReconnectOnScreenWake = false;
         HasActiveSession = false;
@@ -973,7 +994,9 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
         }
         CancelAutoReconnect();
         int attempt = _autoReconnectAttempt++;
-        int delayMs = immediate ? 350 : Math.Min(5000, 1200 * Math.Max(1, Math.Min(4, attempt)));
+        int delayMs = IsReturning
+            ? Random.Shared.Next(MinReturnDelayMs, MaxReturnDelayMs)
+            : immediate ? 350 : Math.Min(5000, 1200 * Math.Max(1, Math.Min(4, attempt)));
         var cts = new CancellationTokenSource();
         _autoReconnectCts = cts;
         _ = Task.Run(async () =>
@@ -996,10 +1019,15 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
     private void PerformAutoReconnectDial()
     {
         if (!HasActiveSession) return;
+        if (EndReturnWhenLate())
+        {
+            OnStateMutated?.Invoke();
+            return;
+        }
         ConnectingStartedAtUtc = DateTime.UtcNow;
         Phase = RemoteSessionPhase.Connecting;
         ErrorMessage = "";
-        string msg = L10n.F("reconnect.window_title", Alias);
+        string msg = IsReturning ? L10n.T("assist.restart_wait") : L10n.F("reconnect.window_title", Alias);
         StatusMessage = msg;
         LinkBadge = L10n.T("sess.handshaking");
         foreach (var pw in _proxyWindows.Values)
@@ -1098,6 +1126,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
     public void CleanupSessionWindows()
     {
         AudioPlayer.Stop();
+        Assist.EndSession();
         RemoteApps.Clear();
         LinkBadge = "";
         VideoRouter.SetWanJitterMode(false);
@@ -1255,6 +1284,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
         pw.SetLanUnlimitedAvailable(LanUnlimitedQualityEnabled && _lastLinkTier != StreamNetworkTier.WanRelay);
         pw.SetRemoteHostOs(_remoteHostOs);
         pw.SetHostScreenPower(_hostScreenPower);
+        pw.AttachAssist(Assist, CancelReturn);
         pw.OnToggleAudioMute = () => IsAudioMuted = !IsAudioMuted;
         pw.OnSelectQualityMode = mode => ApplyStreamQuality(mode, PreferHevc);
         pw.OnDisplayLongEdgeChanged = UpdateDisplayLongEdge;
@@ -1380,6 +1410,7 @@ public sealed class RemotePeerSession : ObservableBase, IDisposable
 
     public void Dispose()
     {
+        OnStateMutated = null;
         Tools.CloseWindows();
         CleanupSessionWindows();
         AudioPlayer.Dispose();

@@ -7,7 +7,7 @@ import HelpMedia
 /// Carries sample buffers to another queue; nobody changes them on the way.
 private struct Carried<Value>: @unchecked Sendable { let value: Value }
 
-/// Records the main screen and hands out packed pictures and sound. Everything runs on one queue.
+/// Records one screen and hands out packed pictures and sound. Everything runs on one queue.
 final class ScreenStream: NSObject, @unchecked Sendable {
     struct PackedPicture: Sendable {
         let data: Data
@@ -35,8 +35,8 @@ final class ScreenStream: NSObject, @unchecked Sendable {
 
     private let onPicture: @Sendable (PackedPicture) -> Void
     private let onSound: @Sendable (Data, UInt64) -> Void
-    /// Size of the screen in points, whenever a recording begins.
-    private let onScreen: @Sendable (CGSize) -> Void
+    /// The screen and its size in points, whenever a recording begins.
+    private let onScreen: @Sendable (CGDirectDisplayID, CGSize) -> Void
     /// The person ended the recording in the menu bar of macOS.
     private let onStoppedByPerson: @Sendable () -> Void
 
@@ -53,6 +53,9 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     private var isWanted = false
     private var attempt = 0
     private var stream: SCStream?
+    /// What the other side has chosen. The main screen as long as there is no wish, or when that screen is gone.
+    private var wanted: CGDirectDisplayID?
+    private var display = CGMainDisplayID()
     private var points = CGSize.zero
     private var pixels = CGSize.zero
 
@@ -88,7 +91,7 @@ final class ScreenStream: NSObject, @unchecked Sendable {
     init(
         onPicture: @escaping @Sendable (PackedPicture) -> Void,
         onSound: @escaping @Sendable (Data, UInt64) -> Void,
-        onScreen: @escaping @Sendable (CGSize) -> Void,
+        onScreen: @escaping @Sendable (CGDirectDisplayID, CGSize) -> Void,
         onStoppedByPerson: @escaping @Sendable () -> Void
     ) {
         self.onPicture = onPicture
@@ -103,7 +106,7 @@ final class ScreenStream: NSObject, @unchecked Sendable {
         queue.async { [self] in
             guard !isWanted else {
                 needsKey = true
-                onScreen(points)
+                onScreen(display, points)
                 return
             }
             isWanted = true
@@ -118,6 +121,16 @@ final class ScreenStream: NSObject, @unchecked Sendable {
             timer?.cancel()
             timer = nil
             tearDown()
+        }
+    }
+
+    func show(display next: CGDirectDisplayID) {
+        queue.async { [self] in
+            guard next != wanted else { return }
+            wanted = next
+            guard isWanted else { return }
+            tearDown()
+            open()
         }
     }
 
@@ -207,10 +220,12 @@ final class ScreenStream: NSObject, @unchecked Sendable {
 
     private func record(_ content: SCShareableContent?, attempt number: Int) {
         guard isWanted, attempt == number else { return }
+        let all = content?.displays ?? []
         let main = CGMainDisplayID()
-        guard let screen = content?.displays.first(where: { $0.displayID == main }) ?? content?.displays.first else {
+        guard let screen = all.first(where: { $0.displayID == wanted }) ?? all.first(where: { $0.displayID == main }) ?? all.first else {
             return retry()
         }
+        display = screen.displayID
         let filter = SCContentFilter(display: screen, excludingWindows: [])
         let scale = CGFloat(max(1, filter.pointPixelScale))
         points = CGSize(width: screen.width, height: screen.height)
@@ -235,7 +250,7 @@ final class ScreenStream: NSObject, @unchecked Sendable {
         startCount()
         stream = next
         needsKey = true
-        onScreen(points)
+        onScreen(display, points)
         let carried = Carried(value: next)
         next.startCapture { [weak self] error in
             let hasFailed = error != nil

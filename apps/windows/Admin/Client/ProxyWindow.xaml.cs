@@ -567,6 +567,7 @@ public partial class ProxyWindow : Window
         DockToggleBtn.ToolTip = L10n.T("proxy.dock_bar_above_tip");
         UpdateQualityButtonVisuals();
         SyncDetachedBarContent();
+        SyncAssist();
         if (!IsFloatingPopover)
             WindowTaskbarInfo.Description = string.IsNullOrWhiteSpace(_lastBadgeText) ? Title : L10n.F("proxy.unread_desc", Title, _lastBadgeText);
         if (_isDebugHudEnabled && !IsFloatingPopover)
@@ -708,6 +709,7 @@ public partial class ProxyWindow : Window
         WinKeysBtn.Visibility = showWinKeys ? Visibility.Visible : Visibility.Collapsed;
         CloseStreamBtn.Content = isDesktop ? L10n.T("proxy.exit_desktop") : L10n.T("proxy.close_stream");
         SyncDetachedBarContent();
+        SyncAssist();
 
         double logW = Math.Max(50.0, reportedWidth / 2.0);
         double logH = Math.Max(36.0, reportedHeight / 2.0);
@@ -943,7 +945,8 @@ public partial class ProxyWindow : Window
             "crosshair" => System.Windows.Input.Cursors.Cross,
             _ => System.Windows.Input.Cursors.Arrow
         };
-        InteractiveSurface.Cursor = _remoteCursor;
+        if (!_isDrawing)
+            InteractiveSurface.Cursor = _remoteCursor;
     }
 
     public void SetLinkBadge(string? badge)
@@ -1163,13 +1166,13 @@ public partial class ProxyWindow : Window
 
         if (!IsFloatingPopover && !_isTitlebarDetached)
         {
-            if (local.Y <= 34.0 && !_isLeftMouseDown)
+            if (local.Y <= 34.0 && !_isLeftMouseDown && !_stroke.IsActive)
                 HoverTitlebarPill.Visibility = Visibility.Visible;
             else if (local.Y > 42.0 && !HoverTitlebarPill.IsMouseOver && !_isDraggingCapsuleMove && _openPillMenuCount == 0)
                 HoverTitlebarPill.Visibility = Visibility.Collapsed;
         }
 
-        if (_currentWindowId == 0) return;
+        if (_currentWindowId == 0 || HandleDrawingMouseMove(local, e.LeftButton == MouseButtonState.Pressed)) return;
 
         if (_isLeftMouseDown || e.RightButton == MouseButtonState.Pressed || e.MiddleButton == MouseButtonState.Pressed)
         {
@@ -1205,7 +1208,7 @@ public partial class ProxyWindow : Window
     private void SendHover()
     {
         _hoverTimer?.Stop();
-        if (_currentWindowId == 0 || _isLeftMouseDown || !InteractiveSurface.IsMouseOver) return;
+        if (_currentWindowId == 0 || _isDrawing || _isLeftMouseDown || !InteractiveSurface.IsMouseOver) return;
         _lastHoverSentMs = Environment.TickCount64;
         var (hx, hy) = MapRemotePoint(_lastMouseLocalPt);
         uint hMods = KeyCodeMapper.BuildClientModifiers(Keyboard.Modifiers, MapCtrlToMacCommand);
@@ -1246,6 +1249,11 @@ public partial class ProxyWindow : Window
         UpdateImeCandidatePosition(local);
 
         if (_currentWindowId == 0) return;
+        if (HandleDrawingMouseDown(local, e.ChangedButton))
+        {
+            e.Handled = true;
+            return;
+        }
 
         uint btn = e.ChangedButton switch
         {
@@ -1277,6 +1285,11 @@ public partial class ProxyWindow : Window
     {
         if (_isDraggingCapsuleMove ||
             IsDescendantOf(e.OriginalSource as DependencyObject, HoverTitlebarPill))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (HandleDrawingMouseUp(e.ChangedButton))
         {
             e.Handled = true;
             return;
@@ -1333,7 +1346,7 @@ public partial class ProxyWindow : Window
 
     private void OnSurfaceMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (_currentWindowId == 0 || e.Delta == 0) return;
+        if (_currentWindowId == 0 || e.Delta == 0 || _isDrawing) return;
         var local = e.GetPosition(InteractiveSurface);
         var (rx, ry) = MapRemotePoint(local);
         uint mods = KeyCodeMapper.BuildClientModifiers(Keyboard.Modifiers, MapCtrlToMacCommand);
@@ -1361,6 +1374,11 @@ public partial class ProxyWindow : Window
     {
         if (_currentWindowId == 0) return;
         Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (HandleDrawingKey(actualKey, isDown: true))
+        {
+            e.Handled = true;
+            return;
+        }
 
         // Let Windows Chinese/Japanese/Korean IME process composition keys unimpeded!
         if (actualKey == Key.ImeProcessed)
@@ -1411,6 +1429,11 @@ public partial class ProxyWindow : Window
     {
         Key actualKey = e.Key == Key.System ? e.SystemKey : e.Key;
         if (actualKey == Key.ImeProcessed) return;
+        if (HandleDrawingKey(actualKey, isDown: false))
+        {
+            e.Handled = true;
+            return;
+        }
 
         if (!KeyCodeMapper.TryMapWpfKeyToCgKeyCode(actualKey, out uint cgKey, out int vk))
             return;
@@ -1973,7 +1996,9 @@ public partial class ProxyWindow : Window
                 if (!insideTopBand)
                     HoverTitlebarPill.Visibility = Visibility.Collapsed;
             }
-            FocusInputSurface();
+            // A window opened from this menu keeps the keyboard.
+            if (_assist?.HasActiveWindow != true)
+                FocusInputSurface();
         };
         menu.IsOpen = true;
     }
@@ -2105,8 +2130,12 @@ public partial class ProxyWindow : Window
                 Style = (Style)FindResource("DarkCapsuleButtonStyle")
             };
             _detachedDockBtn.Click += (_, _) => SetTitlebarDetached(false);
-            Grid.SetColumn(_detachedDockBtn, 2);
-            barGrid.Children.Add(_detachedDockBtn);
+            _detachedAssist = CreateAssistButtons();
+            var assistAndDock = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
+            assistAndDock.Children.Add(_detachedAssist.Panel);
+            assistAndDock.Children.Add(_detachedDockBtn);
+            Grid.SetColumn(assistAndDock, 2);
+            barGrid.Children.Add(assistAndDock);
 
             _detachedQualityBtn = new WpfButton
             {
@@ -2194,6 +2223,7 @@ public partial class ProxyWindow : Window
                 }
             };
             SyncDetachedBarContent();
+            SyncAssist();
         }
 
         RepositionDetachedBar();
@@ -2263,11 +2293,12 @@ public partial class ProxyWindow : Window
 
         double winW = ActualWidth > 10 ? ActualWidth : Width;
         double winH = ActualHeight > 10 ? ActualHeight : Height;
-        double barW = Math.Clamp(winW * 0.62, 396.0, 540.0);
+        double barW = Math.Clamp(winW * 0.62, PillBaseMinWidth, PillBaseMaxWidth) + WidthOf(_detachedAssist);
         const double barH = DetachedBarHeight;
         const double gap = DetachedBarGap;
 
         var work = GetCurrentMonitorWorkAreaDip();
+        barW = Math.Min(barW, Math.Max(PillBaseMinWidth, work.Width - 12.0));
         bool isMax = WindowState == WindowState.Maximized;
         double parentLeft = isMax ? work.Left : Left;
         double parentTop = isMax ? work.Top : Top;
@@ -2304,6 +2335,7 @@ public partial class ProxyWindow : Window
         _detachedWinKeysBtn = null;
         _detachedTitleText = null;
         _detachedDockBtn = null;
+        _detachedAssist = null;
         _detachedQualityBtn = null;
         _detachedHostScreenBtn = null;
         _detachedMuteBtn = null;

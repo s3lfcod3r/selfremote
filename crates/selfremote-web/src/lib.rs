@@ -35,6 +35,8 @@ pub mod pb {
 
 #[path = "../../selfremote-core/src/transport/delivery.rs"]
 mod delivery;
+#[path = "../../selfremote-core/src/assist.rs"]
+mod assist;
 mod quic_crypto;
 
 const ALPN_OPENUU: &[u8] = b"openuu/1";
@@ -361,6 +363,14 @@ enum OutgoingControlCmd {
         term_id: u32,
         credit_bytes: u32,
     },
+    Assist {
+        assist: assist::Assist,
+    },
+}
+
+/// Where `assist.rs` looks for the protocol.
+mod protocol {
+    pub use super::pb;
 }
 
 fn default_fps() -> u32 {
@@ -556,6 +566,7 @@ fn cmd_json_to_envelope(cmd_json: &str) -> Result<pb::ControlEnvelope, String> {
         OutgoingControlCmd::Pong { timestamp_us } => {
             pb::control_envelope::Payload::Pong(pb::Pong { timestamp_us })
         }
+        OutgoingControlCmd::Assist { assist } => pb::control_envelope::Payload::Assist(assist.to_pb()),
         OutgoingControlCmd::Voice { data_b64 } => pb::control_envelope::Payload::Voice(pb::Voice {
             data: BASE64_STD.decode(&data_b64).unwrap_or_default(),
         }),
@@ -820,6 +831,9 @@ enum IncomingControlEventJson {
         exit_code: i32,
         reason: String,
     },
+    Assist {
+        assist: assist::Assist,
+    },
     Other {
         debug: String,
     },
@@ -944,6 +958,10 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
         Some(pb::control_envelope::Payload::DiagProbeResp(r)) => IncomingControlEventJson::HostState {
             can_control: r.has_input_permission,
             voice: r.voice,
+        },
+        Some(pb::control_envelope::Payload::Assist(a)) => match assist::Assist::from_pb(a) {
+            Some(assist) => IncomingControlEventJson::Assist { assist },
+            None => IncomingControlEventJson::Other { debug: "assist".into() },
         },
         Some(pb::control_envelope::Payload::Voice(v)) => IncomingControlEventJson::Voice {
             data_b64: BASE64_STD.encode(&v.data),

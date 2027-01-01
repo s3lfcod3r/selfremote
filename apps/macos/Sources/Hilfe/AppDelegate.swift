@@ -88,10 +88,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         program.addItem(.separator())
         program.addItem(withTitle: Texts.minimize, action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
         program.addItem(withTitle: Texts.quit, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        let place = NSMenuItem()
-        place.submenu = program
+
+        // The field of the chat only knows these shortcuts when they stand in the menu.
+        let edit = NSMenu(title: Texts.edit)
+        edit.addItem(withTitle: Texts.cut, action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: Texts.copy, action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: Texts.paste, action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: Texts.selectAll, action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
         let bar = NSMenu()
-        bar.addItem(place)
+        for menu in [program, edit] {
+            let place = NSMenuItem()
+            place.submenu = menu
+            bar.addItem(place)
+        }
         return bar
     }
 }

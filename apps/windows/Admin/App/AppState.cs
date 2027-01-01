@@ -955,6 +955,7 @@ public sealed class AppState : ObservableBase, IDisposable
 
     private void SetupHostCallbacks()
     {
+        var ownComputer = new OwnComputer(HostBridge, CaptureManager, InputInjector);
         HostBridge.OnStatus = msg =>
         {
             System.Windows.Application.Current?.Dispatcher.BeginInvoke(() =>
@@ -973,6 +974,7 @@ public sealed class AppState : ObservableBase, IDisposable
                     RefreshIdentitySnapshot();
                     ClipboardSync.Start();
                     PushHostAppListToClient();
+                    ownComputer.Connected();
                     NotificationMonitor.Start();
                     CaptureManager.RequestAllKeyframes();
                 }
@@ -1166,6 +1168,9 @@ public sealed class AppState : ObservableBase, IDisposable
                     }
                     break;
                 }
+                case "assist":
+                    System.Windows.Application.Current?.Dispatcher.BeginInvoke(() => ownComputer.Handle(evt.Assist));
+                    break;
                 default:
                     InputInjector.HandleControlEvent(evt);
                     break;
@@ -1517,6 +1522,11 @@ public sealed class AppState : ObservableBase, IDisposable
             SelectedSessionId = failedSess.Id;
             OnPropertyChanged(nameof(QuickStatusSession));
         };
+        string bookId = device.Id;
+        sess.Assist.OnWakeMacs = macs =>
+        {
+            if (!sess.IsEphemeral) DeviceBook.RememberWakeMacs(bookId, macs);
+        };
         sess.OnConnected = (connectedSess, remoteName, remoteDevId) =>
         {
             ClipboardSync.Start();
@@ -1531,6 +1541,7 @@ public sealed class AppState : ObservableBase, IDisposable
                     connectedSess.Port,
                     connectedSess.PersistPasswordOnConnect ? connectedSess.LastConnectPassword : ""
                 );
+                bookId = saved.Id;
                 connectedSess.Alias = saved.Alias;
             }
             else if (!string.IsNullOrWhiteSpace(remoteName))

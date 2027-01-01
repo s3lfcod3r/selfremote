@@ -75,6 +75,9 @@ message ControlEnvelope {
 
     // 13. The two people talking to each other
     Voice voice = 79;
+
+    // 14. Chat, drawing, choice of a screen, and what the person is asked about separately
+    Assist assist = 80;
   }
 }
 
@@ -348,6 +351,75 @@ message DiagProbeResponse {
 // Everybody switches on only the own microphone; there is no message that asks for it.
 message Voice {
   bytes data = 1;
+}
+
+// Older programs ignore all of this.
+message Assist {
+  oneof kind {
+    AssistHost host = 1;       // Host -> Client, on every connection and after every change
+    AssistWhat ask = 2;        // Client -> Host
+    AssistAnswer answer = 3;   // Host -> Client
+    string text = 4;           // Both directions
+    AssistStroke stroke = 5;   // Client -> Host
+    uint32 screen = 6;         // Client -> Host: show this screen
+  }
+}
+
+enum AssistWhat {
+  ASSIST_WHAT_HOST = 0;        // Send AssistHost once more, nobody is asked
+  ASSIST_WHAT_INFO = 1;
+  ASSIST_WHAT_RESTART = 2;
+  ASSIST_WHAT_ELEVATE = 3;
+}
+
+message AssistHost {
+  bool can_chat = 1;
+  bool can_draw = 2;
+  bool can_info = 3;
+  bool can_restart = 4;
+  bool can_elevate = 5;
+  bool is_elevated = 6;
+  repeated AssistScreen screens = 7;
+  uint32 screen = 8;
+  repeated string wake_macs = 9;  // Only from a computer with permanent access
+}
+
+message AssistScreen {
+  uint32 id = 1;
+  string name = 2;
+  uint32 width = 3;
+  uint32 height = 4;
+  bool is_main = 5;
+}
+
+message AssistAnswer {
+  AssistWhat what = 1;
+  uint32 outcome = 2;          // 0 waiting, 1 denied, 2 busy, 3 done, 4 failed, 5 unsupported
+  string number = 3;           // Restart: the number after it
+  AssistFacts facts = 4;
+}
+
+message AssistFacts {
+  string system = 1;
+  string computer = 2;
+  string processor = 3;
+  uint64 memory_bytes = 4;
+  uint64 memory_free_bytes = 5;
+  repeated AssistDisk disks = 6;
+  uint64 running_s = 7;
+}
+
+message AssistDisk {
+  string name = 1;
+  uint64 total_bytes = 2;
+  uint64 free_bytes = 3;
+}
+
+message AssistStroke {
+  uint32 id = 1;
+  repeated float points = 2;   // x, y, x, y ... between 0 and 1 of the picture
+  bool done = 3;
+  bool clear = 4;
 }
 
 message MobileViewportRequest {

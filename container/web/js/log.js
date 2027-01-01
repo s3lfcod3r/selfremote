@@ -4,7 +4,7 @@ const MAX_LINES = 2000;
 const WORDS = new Set([
   "search", "not found", "asked", "connected", "waiting again", "back again", "ended", "lost", "blocked", "cancelled", "closed",
   "way direct", "way server", "way none", "answer missing", "answer back", "picture", "no picture", "control on", "control off",
-  "hevc not possible", "crash",
+  "hevc not possible", "crash", "restart", "gone",
   "consent-denied", "consent-timeout", "consent-busy", "no-answer", "unsupported",
   "ice_timeout", "ice_failed", "ice_disconnected", "dc_closed", "host_no_answer", "init_error", "relay_only",
 ]);

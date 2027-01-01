@@ -71,6 +71,17 @@ texts! {
     ask_terminal: "Befehlszeile erlauben?", "Allow the command line?";
     ask_terminal_text: "Damit kann die andere Person Befehle ausführen und alles an diesem Computer ändern. Solange du hier nicht antwortest, reagieren ihre Maus und Tastatur nicht.",
         "With it the other person can run commands and change anything on this computer. Until you answer, their mouse and keyboard do nothing.";
+    ask_info: "PC-Infos zeigen?", "Show facts about this computer?";
+    ask_info_text: "Darf die andere Seite Angaben zu diesem Computer sehen? System, Speicher und Laufwerke.",
+        "May the other side see facts about this computer? System, memory and drives.";
+    info_allowed: "Angaben zu diesem Computer sind freigegeben", "Facts about this computer are shared";
+    chat: "Chat", "Chat";
+    chat_empty: "Hier könnt ihr euch schreiben. Nach der Hilfe ist alles weg.", "You can write to each other here. It is all gone after the session.";
+    chat_hint: "Nachricht schreiben", "Write a message";
+    chat_send: "Senden", "Send";
+    chat_you: "Du", "You";
+    chat_other: "Andere Person", "Other person";
+    chat_failed: "Nicht gesendet. Versuche es gleich noch einmal.", "Not sent. Try again in a moment.";
     block: "Sperren", "Block";
     files_allowed: "Deine Dateien sind freigegeben", "Your files are shared";
     terminal_allowed: "Die Befehlszeile ist freigegeben", "The command line is shared";

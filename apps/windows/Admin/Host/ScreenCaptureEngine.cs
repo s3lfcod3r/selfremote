@@ -56,6 +56,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
     private IntPtr _targetHwnd;
     private uint _targetWindowId;
     private bool _isFullDesktop;
+    private ScreenArea _screen = ScreenArea.Main;
     private bool _isFloatingPopover;
 
     private float _logicalWidth;
@@ -78,6 +79,9 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
     private volatile bool _reconfigRequested;
 
     public bool IsFloatingPopover => _isFloatingPopover;
+
+    /// <summary>Another source for the pictures of the screen. Null, or an answer of null, means this program.</summary>
+    internal Func<ScreenArea, IDesktopSource?>? OpenDesktop { get; init; }
 
     public void SetStreamPaused(bool paused)
     {
@@ -248,16 +252,16 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         }
     }
 
-    public (int ScreenW, int ScreenH) StartDesktopCapture(uint windowId, int fps)
+    public (int ScreenW, int ScreenH) StartDesktopCapture(uint windowId, int fps, ScreenArea screen)
     {
         Stop();
-        int screenW = Math.Max(640, Win32Interop.GetSystemMetrics(Win32Interop.SM_CXSCREEN));
-        int screenH = Math.Max(480, Win32Interop.GetSystemMetrics(Win32Interop.SM_CYSCREEN));
-        double dpiScale = Win32Interop.GetDpiScale(IntPtr.Zero);
-        if (dpiScale <= 0.1) dpiScale = 1.0;
+        int screenW = screen.Width > 0 ? screen.Width : Math.Max(640, Win32Interop.GetSystemMetrics(Win32Interop.SM_CXSCREEN));
+        int screenH = screen.Height > 0 ? screen.Height : Math.Max(480, Win32Interop.GetSystemMetrics(Win32Interop.SM_CYSCREEN));
+        double dpiScale = ScaleOf(screen);
 
         lock (_sync)
         {
+            _screen = screen;
             _targetHwnd = IntPtr.Zero;
             _targetWindowId = windowId;
             _isFullDesktop = true;
@@ -281,6 +285,12 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         }
 
         return ((int)_logicalWidth, (int)_logicalHeight);
+    }
+
+    private static double ScaleOf(ScreenArea screen)
+    {
+        double scale = screen.Width > 0 ? screen.Scale : Win32Interop.GetDpiScale(IntPtr.Zero);
+        return scale <= 0.1 ? 1.0 : scale;
     }
 
     public void Stop()
@@ -542,7 +552,7 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         using var clock = new PreciseClock();
 
         IntPtr encoder = IntPtr.Zero;
-        DesktopGrabber? desktop = null;
+        IDesktopSource? desktop = null;
         byte actualCodec = 1;
         int activeEncW = 0;
         int activeEncH = 0;
@@ -651,12 +661,11 @@ public sealed unsafe class ScreenCaptureEngine : IDisposable
         {
             if (_isFullDesktop)
             {
-                desktop = new DesktopGrabber();
+                desktop = OpenDesktop?.Invoke(_screen) ?? new DesktopGrabber(_screen);
                 var (scrW, scrH) = (desktop.ScreenWidth, desktop.ScreenHeight);
                 if (scrW > 0 && scrH > 0)
                 {
-                    double dpi = Win32Interop.GetDpiScale(IntPtr.Zero);
-                    if (dpi <= 0.1) dpi = 1.0;
+                    double dpi = ScaleOf(_screen);
                     lock (_sync)
                     {
                         _physicalWidth = scrW;

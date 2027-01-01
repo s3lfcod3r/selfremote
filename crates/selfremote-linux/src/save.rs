@@ -17,13 +17,18 @@ pub enum Saving { #[default] Idle, Asking, Saved, /** there is no dialog here */
 
 pub async fn save() -> Saving {
     let name = format!("SelfRemote-Protokoll-{}-{}.txt", log::PROGRAM, Moment::now().for_name());
-    let (result, done) = match ask(&name).await {
+    keep(texts::save_log(), &name, write).await
+}
+
+/// Asks for the place first. Where nobody can be asked it takes the folder for downloads.
+pub async fn keep(title: &str, name: &str, write: impl FnOnce(File) -> std::io::Result<()>) -> Saving {
+    let (result, done) = match ask(title, name).await {
         Ok(path) => (File::create(path).and_then(write), Saving::Saved),
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => return Saving::Idle,
         Err(error) => {
             log::problem(Problem::Save, log::portal_code(&error));
             let done = if downloads().is_some() { Saving::InDownloads } else { Saving::InHome };
-            (create_new(&folder(), &name).and_then(write), done)
+            (create_new(&folder(), name).and_then(write), done)
         }
     };
     match result {
@@ -35,8 +40,8 @@ pub async fn save() -> Saving {
     }
 }
 
-async fn ask(name: &str) -> Result<PathBuf, ashpd::Error> {
-    let request = SelectedFiles::save_file().title(texts::save_log()).current_name(name).modal(true).current_folder(folder())?;
+async fn ask(title: &str, name: &str) -> Result<PathBuf, ashpd::Error> {
+    let request = SelectedFiles::save_file().title(title).current_name(name).modal(true).current_folder(folder())?;
     let picked = request.send().await?.response()?;
     picked.uris().first().and_then(|u| u.to_file_path().ok()).ok_or(ashpd::Error::NoResponse)
 }
@@ -48,10 +53,10 @@ fn write(mut file: File) -> std::io::Result<()> {
 
 /// Never replaces a file: nobody was asked about that here.
 fn create_new(folder: &Path, name: &str) -> std::io::Result<File> {
-    let stem = name.trim_end_matches(".txt");
+    let (stem, kind) = name.rsplit_once('.').unwrap_or((name, "txt"));
     let mut result = Err(std::io::ErrorKind::AlreadyExists.into());
     for i in 1..=MOST_NAMES {
-        let name = if i == 1 { name.to_string() } else { format!("{stem}-{i}.txt") };
+        let name = if i == 1 { name.to_string() } else { format!("{stem}-{i}.{kind}") };
         result = OpenOptions::new().write(true).create_new(true).open(folder.join(name));
         if !matches!(&result, Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists) {
             break;

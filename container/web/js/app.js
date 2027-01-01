@@ -1,12 +1,13 @@
 // State and actions of the web interface.
 import { ask, ApiError, tell, textOf } from "./api.js";
+import { AGAIN, callAgain, GONE } from "./comeback.js";
 import { dialogBox, isDialog } from "./dialogs.js";
 import {
   browserName, deviceId, findDevice, forgetDevice, KeyFileError, newDevice, newList, newRootKey, openKeyFile, saveBackup, saveDevice, savedDevice, savePermission, setServerTime,
   signSetup,
 } from "./keys.js";
 import { spaced } from "./markup.js";
-import { isPage, loginPage, shell } from "./pages.js";
+import { isCalling, isPage, loginPage, shell } from "./pages.js";
 import { log, SAVED, saveLog } from "./log.js";
 import { Session, SessionError } from "./session.js";
 import { MIN_PASSWORD, proofOf, seal, unseal } from "./vault.js";
@@ -124,8 +125,56 @@ const FAILURES = {
   "consent-timeout": ["Niemand hat auf „Erlauben“ gedrückt", "Ruf an und versuche es noch einmal."],
   "consent-busy": ["Dort läuft schon eine Anfrage", "Warte kurz und versuche es noch einmal."],
   "no-answer": ["Der andere Computer antwortet nicht", "Ist das Hilfe-Programm noch offen und das Internet dort in Ordnung?"],
+  [GONE]: ["Der Computer ist nicht wiedergekommen", "Er startet vielleicht noch, oder niemand hat sich angemeldet. Ruf an und lass dir die Nummer vorlesen."],
   unsupported: ["Dieser Browser kann das Bild nicht zeigen", "Nimm einen aktuellen Edge oder Chrome."],
 };
+
+/** One try. False when nobody has this number right now. */
+async function reach(device, code, name, isCurrent) {
+  const found = await findDevice(device, code);
+  if (!isCurrent()) return true;
+  if (!found) return false;
+  const next = new Session({ device, code, target: found.endpoint_id, name: name || found.device_name || spaced(code), toast, saveLog: ACTIONS.log });
+  session = next;
+  next.onAsk = () => isCurrent() && set({ call: { phase: "ask" } });
+  next.onEnd = ended;
+  await next.connect(browserName());
+  if (!isCurrent()) {
+    next.end("cancelled");
+    return true;
+  }
+  set({ call: { phase: "" }, typed: "", dialog: null });
+  next.open($("#app"));
+  drawn.app = "";
+  return true;
+}
+function showFailure(error) {
+  const reason = error instanceof SessionError ? error.message : "no-answer";
+  log.note(reason);
+  if (!(error instanceof SessionError)) log.crash(error);
+  failed(...(FAILURES[reason] ?? FAILURES["no-answer"]));
+}
+/** Calls a computer that restarts until it is back. Only a clear no ends that early. */
+async function waitForRestart(code, name) {
+  const device = currentDevice();
+  if (!device) return;
+  const mine = ++attempt;
+  const isCurrent = () => mine === attempt;
+  const dial = async () => {
+    try {
+      return (await reach(device, code, name, isCurrent)) ? "" : AGAIN;
+    } catch (error) {
+      if (!isCurrent()) return "";
+      session = null;
+      if (error instanceof SessionError && ["consent-denied", "unsupported"].includes(error.message)) return error.message;
+      set({ call: { phase: "restart" } });
+      return AGAIN;
+    }
+  };
+  set({ call: { phase: "restart" } });
+  const problem = await callAgain({ dial, isWanted: isCurrent });
+  if (problem) showFailure(new SessionError(problem));
+}
 
 async function connect(code, name = "") {
   const device = currentDevice();
@@ -135,31 +184,22 @@ async function connect(code, name = "") {
   log.note("search");
   set({ call: { phase: "search", name: name || spaced(code) } });
   try {
-    const found = await findDevice(device, code);
-    if (!isCurrent()) return;
-    if (!found) log.note("not found");
-    if (!found) return set({ typed: code, call: { phase: "missing" } });
-    const next = new Session({ device, code, target: found.endpoint_id, name: name || found.device_name || spaced(code), toast, saveLog: ACTIONS.log });
-    session = next;
-    next.onAsk = () => isCurrent() && set({ call: { phase: "ask" } });
-    next.onEnd = ended;
-    await next.connect(browserName());
-    if (!isCurrent()) return next.end("cancelled");
-    set({ call: { phase: "" }, typed: "", dialog: null });
-    next.open($("#app"));
-    drawn.app = "";
+    if (await reach(device, code, name, isCurrent)) return;
+    log.note("not found");
+    set({ typed: code, call: { phase: "missing" } });
   } catch (error) {
     if (!isCurrent()) return;
     session = null;
-    const reason = error instanceof SessionError ? error.message : "no-answer";
-    log.note(reason);
-    if (!(error instanceof SessionError)) log.crash(error);
-    failed(...(FAILURES[reason] ?? FAILURES["no-answer"]));
+    showFailure(error);
   }
 }
-function ended({ seconds, reason }) {
+function ended({ seconds, reason, comeback, name }) {
   session = null;
   drawn.app = "";
+  if (reason === "restart") {
+    waitForRestart(comeback, name);
+    return refresh();
+  }
   set({ dialog: seconds > 0 && reason !== "blocked" ? { kind: "coffee" } : null });
   if (reason === "blocked") failed("Die Verbindung wurde beendet", "Dieser Browser darf nicht mehr steuern.");
   else toast(reason === "lost" ? "Die andere Seite hat die Verbindung beendet" : "Verbindung beendet");
@@ -187,7 +227,7 @@ function openDialog(rest) {
 const ACTIONS = {
   page(name) {
     if (!isPage(name)) return;
-    if (!["search", "ask"].includes(state.call.phase)) state = { ...state, call: { phase: "" } };
+    if (!isCalling(state.call)) state = { ...state, call: { phase: "" } };
     set({ page: name });
   },
   dialog: openDialog,

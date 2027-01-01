@@ -4,12 +4,15 @@ use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
+use selfremote_core::assist::normal_mac;
 use serde::{Deserialize, Serialize};
 
 use super::files::natural;
 
 /// Nine digits in groups of three.
 pub const DIGITS: usize = 9;
+/// Network addresses of one computer.
+pub const MOST_MACS: usize = 4;
 const MOST_DEVICES: usize = 500;
 const MOST_LETTERS: usize = 60;
 const MOST_BYTES: u64 = 1024 * 1024;
@@ -23,7 +26,14 @@ pub fn shown(text: &str) -> String {
 }
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
-pub struct Device { pub id: String, pub name: String, pub number: String }
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    pub number: String,
+    /// Addresses a call to wake up goes to. Only own computers have them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub macs: Vec<String>,
+}
 
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct Book { devices: Vec<Device> }
@@ -66,9 +76,18 @@ impl Book {
         match devices.iter().position(|d| d.number == number) {
             Some(at) => devices[at].name = name,
             None if devices.len() >= MOST_DEVICES => return None,
-            None => devices.push(Device { id: id.into(), name, number }),
+            None => devices.push(Device { id: id.into(), name, number, macs: Vec::new() }),
         }
         devices.sort_by(|a, b| natural(&a.name, &b.name));
+        Some(Self { devices })
+    }
+
+    /// None when there is nothing new to keep.
+    pub fn remembering(&self, number: &str, macs: &[String]) -> Option<Self> {
+        let macs: Vec<String> = macs.iter().filter_map(|m| normal_mac(m)).take(MOST_MACS).collect();
+        let at = self.devices.iter().position(|d| d.number == number && !macs.is_empty() && d.macs != macs)?;
+        let mut devices = self.devices.clone();
+        devices[at].macs = macs;
         Some(Self { devices })
     }
 
@@ -129,6 +148,17 @@ mod tests {
         std::fs::write(&file, "{broken").unwrap();
         assert_eq!(Book::read(&file), None, "a broken file must not be taken for an empty one");
         std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn remembers_how_to_wake_a_computer() {
+        let old: Vec<Device> = serde_json::from_str(r#"[{"id":"a","name":"Küche","number":"123456789"}]"#).unwrap();
+        let book = Book { devices: old };
+        let macs = ["AA-BB-CC-DD-EE-FF".to_string(), "x".into()];
+        let next = book.remembering("123456789", &macs).unwrap();
+        assert_eq!(next.devices()[0].macs, ["aa:bb:cc:dd:ee:ff"]);
+        assert_eq!((next.remembering("123456789", &macs), next.remembering("123456789", &[]), book.remembering("111111111", &macs)), (None, None, None));
+        assert_eq!(next.saving("Neu", "123456789", "b").unwrap().devices()[0].macs.len(), 1, "a new name keeps them");
     }
 
     #[test]

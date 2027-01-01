@@ -8,7 +8,7 @@ use super::icons::{self, icon};
 use super::parts::{big, card, divider, icon_button, note, pressable, typed_path, warn, warning, Part, BACK, FOLDER, FULL, KEYBOARD, SAVE, SPEAKER};
 use super::screen::Remote;
 use super::style::{Look, MONO, SEMIBOLD};
-use super::{App, Keyboard, Message};
+use super::{assist, chat, App, Keyboard, Message};
 use crate::desk::Purpose;
 use crate::files::{Job, Note as FilesNote, View};
 use crate::logic::event::Way;
@@ -21,6 +21,7 @@ use crate::terminal::Note as ConsoleNote;
 use crate::{system, texts};
 
 const FILES_WIDTH: f32 = 350.0;
+const CHAT_WIDTH: f32 = 320.0;
 const CONSOLE_HEIGHT: f32 = 280.0;
 
 pub fn view<'a>(app: &'a App, session: &'a Session) -> Part<'a> {
@@ -28,14 +29,14 @@ pub fn view<'a>(app: &'a App, session: &'a Session) -> Part<'a> {
     let files = session.files.view();
     let mut all = column![bar(app, session, files.is_open), divider(p)];
     if app.has_keys_pane { all = all.push(keys(app, session)).push(divider(p)); }
+    if let Some(strip) = assist::strip(app, session) { all = all.push(strip).push(divider(p)); }
     if session.stage == Stage::Open && !session.can_control { all = all.push(container(warning(app, texts::view_only(session.system))).padding(10)); }
     let mut left = column![picture(app, session)].width(Fill);
     if session.terminal.is_open { left = left.push(divider(p)).push(console(app, session)); }
     let mut middle = row![left].height(Fill);
-    if files.is_open {
-        let line = container(space().width(1)).height(Fill).style(move |_| container::Style { background: Some(p.divider.into()), ..Default::default() });
-        middle = middle.push(line).push(container(files_pane(app, files)).width(FILES_WIDTH));
-    }
+    let line = || container(space().width(1)).height(Fill).style(move |_| container::Style { background: Some(p.divider.into()), ..Default::default() });
+    if app.helping.talk.is_open { middle = middle.push(line()).push(container(chat::pane(app, session)).width(CHAT_WIDTH)); }
+    if files.is_open { middle = middle.push(line()).push(container(files_pane(app, files)).width(FILES_WIDTH)); }
     all.push(middle).push(divider(p)).push(status(app, session)).into()
 }
 
@@ -53,9 +54,14 @@ fn bar<'a>(app: &'a App, session: &Session, has_files: bool) -> Part<'a> {
     if session.system.has_terminal() {
         left = left.push(entry(icons::TERMINAL, texts::terminal(), session.terminal.is_open, Message::ConsolePane(!session.terminal.is_open)));
     }
-    let left = left
+    left = left
         .push(entry(KEYBOARD, texts::keys(), app.has_keys_pane, Message::KeysPane(!app.has_keys_pane)))
         .push(entry(FULL, texts::full_screen(), app.is_full_screen, Message::FullScreen(!app.is_full_screen)));
+    for (drawing, name, is_on, act, has_news) in assist::entries(app, session) {
+        let button = entry(drawing, name, is_on, Message::Assist(act));
+        left = if has_news { left.push(row![button, icons::dot(p.accent)].align_y(Center)) } else { left.push(button) };
+    }
+    let left = container(left.wrap());
     let end = pressable(app, text(texts::disconnect()).size(15).font(SEMIBOLD), Look::End, Some(Message::End)).padding([8, 16]);
     row![left.width(Fill), icon_button(app, SAVE, texts::save_log(), Message::SaveLog), end].spacing(8).align_y(Center).padding([8, 10]).into()
 }
@@ -77,7 +83,7 @@ fn keys<'a>(app: &'a App, session: &Session) -> Part<'a> {
 fn picture<'a>(app: &'a App, session: &'a Session) -> Part<'a> {
     let remote = Remote {
         shown: app.shown.as_ref(), control: (session.stage == Stage::Open).then_some(&*session.control), system: session.system, cursor: &session.cursor,
-        has_keyboard: app.keyboard == Keyboard::Screen && app.is_focused && app.typed.is_none(),
+        has_keyboard: app.keyboard == Keyboard::Screen && app.is_focused && app.typed.is_none(), is_drawing: app.helping.is_drawing,
     };
     let screen = sensor(canvas(remote).width(Fill).height(Fill)).on_show(Message::ScreenSize).on_resize(Message::ScreenSize);
     let cover = if session.stage == Stage::Resuming { Some(texts::resuming()) } else if !session.has_picture { Some(texts::waiting_for_picture()) } else { None };
@@ -88,6 +94,7 @@ fn picture<'a>(app: &'a App, session: &'a Session) -> Part<'a> {
     });
     let mut all = stack![screen];
     if let Some(cover) = cover { all = all.push(cover); }
+    if let Some(notice) = assist::notice(app) { all = all.push(notice); }
     container(all).width(Fill).height(Fill)
         .style(|_| container::Style { background: Some(Color::BLACK.into()), ..Default::default() }).into()
 }

@@ -1199,6 +1199,9 @@ enum ControlEventJson {
     HostState {
         can_control: bool,
     },
+    Assist {
+        assist: crate::assist::Assist,
+    },
     Other {
         debug: String,
     },
@@ -1536,6 +1539,10 @@ fn envelope_to_json(env: &pb::ControlEnvelope) -> String {
         },
         Some(pb::control_envelope::Payload::DiagProbeResp(r)) => ControlEventJson::HostState {
             can_control: r.has_input_permission,
+        },
+        Some(pb::control_envelope::Payload::Assist(assist)) => match crate::assist::Assist::from_pb(assist) {
+            Some(assist) => ControlEventJson::Assist { assist },
+            None => ControlEventJson::Other { debug: "assist".into() },
         },
         other => ControlEventJson::Other {
             debug: format!("{other:?}"),
@@ -2007,17 +2014,42 @@ pub unsafe extern "C" fn selfremote_help_set_device_name(name: *const c_char) {
 #[no_mangle]
 pub unsafe extern "C" fn selfremote_help_runtime_create() -> *mut SelfRemoteRuntime {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        if !crate::server::is_known() {
-            return std::ptr::null_mut();
-        }
-        let (Some(tokio_rt), Ok(identity)) = (shared_tokio_runtime(), DeviceIdentity::for_help())
-        else {
-            return std::ptr::null_mut();
-        };
-        let shared_iroh = Arc::new(SharedIrohState::new());
-        shared_iroh.runtime_refs.fetch_add(1, Ordering::SeqCst);
-        let identity = Arc::new(Mutex::new(identity));
-        new_runtime(tokio_rt, identity, Arc::new(Mutex::new(None)), shared_iroh)
+        DeviceIdentity::for_help().map_or(std::ptr::null_mut(), help_runtime)
+    }))
+    .unwrap_or(std::ptr::null_mut())
+}
+
+fn help_runtime(identity: DeviceIdentity) -> *mut SelfRemoteRuntime {
+    if !crate::server::is_known() {
+        return std::ptr::null_mut();
+    }
+    let Some(tokio_rt) = shared_tokio_runtime() else {
+        return std::ptr::null_mut();
+    };
+    let shared_iroh = Arc::new(SharedIrohState::new());
+    shared_iroh.runtime_refs.fetch_add(1, Ordering::SeqCst);
+    let identity = Arc::new(Mutex::new(identity));
+    new_runtime(tokio_rt, identity, Arc::new(Mutex::new(None)), shared_iroh)
+}
+
+/// For a restart: `{"secret","number"}`. The program keeps the secret, protected by
+/// the system and for one start, the admin gets the number. Free the string.
+#[no_mangle]
+pub extern "C" fn selfremote_help_prepare_return() -> *mut c_char {
+    let (secret, number) = DeviceIdentity::prepare_return();
+    let json = serde_json::json!({ "secret": secret, "number": number }).to_string();
+    CString::new(json).map_or(std::ptr::null_mut(), CString::into_raw)
+}
+
+/// Like `selfremote_help_runtime_create`, with the number from before the restart.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_help_runtime_return(secret: *const c_char) -> *mut SelfRemoteRuntime {
+    if secret.is_null() {
+        return std::ptr::null_mut();
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let secret = CStr::from_ptr(secret).to_str().ok();
+        secret.and_then(DeviceIdentity::for_return).map_or(std::ptr::null_mut(), help_runtime)
     }))
     .unwrap_or(std::ptr::null_mut())
 }
@@ -2045,8 +2077,10 @@ unsafe fn help_gate(rt: *mut SelfRemoteRuntime) -> Option<Arc<crate::consent::Co
 /// Bits 0-1: 0 ready, 1 asking, 2 running, 3 over. Bit 2: control allowed.
 /// Bit 3: files open. Bit 4: terminal open. Bit 5: the line is broken and the
 /// session waits for the same device. Bit 6: files allowed. Bit 7: terminal
-/// allowed. Bits 10-11: open question, 1 files, 2 terminal. Bits 8-9: 0 connecting, 1 number
-/// is reachable, 2 no connection, 3 refused by the service. Bits 32-63: request id.
+/// allowed. Bits 8-9: 0 connecting, 1 number is reachable, 2 no connection, 3 refused by
+/// the service. Bits 10-12: open question, 1 files, 2 terminal, 3 facts about the computer,
+/// 4 restart, 5 administrator rights. Bit 13: facts allowed. Bit 14: administrator rights
+/// allowed. Bits 32-63: request id.
 #[no_mangle]
 pub unsafe extern "C" fn selfremote_help_status(rt: *mut SelfRemoteRuntime) -> u64 {
     let Some(gate) = help_gate(rt) else {
@@ -2061,6 +2095,8 @@ pub unsafe extern "C" fn selfremote_help_status(rt: *mut SelfRemoteRuntime) -> u
         | u64::from(s.files_allowed) << 6
         | u64::from(s.terminal_allowed) << 7
         | s.question.map_or(0, |tool| tool as u64) << 10
+        | u64::from(s.info_allowed) << 13
+        | u64::from(s.elevate_allowed) << 14
         | help_reachability(&*rt) << 8
         | u64::from(s.request_id) << 32
 }
@@ -2109,16 +2145,11 @@ pub unsafe extern "C" fn selfremote_help_set_control(rt: *mut SelfRemoteRuntime,
     }
 }
 
-/// `tool`: 1 files, 2 terminal. Yes only counts while that question is open,
+/// `tool`: the numbers of a question in `selfremote_help_status`. Yes only counts while that question is open,
 /// no also ends a permission. Returns 0 when it counted.
 #[no_mangle]
 pub unsafe extern "C" fn selfremote_help_set_tool(rt: *mut SelfRemoteRuntime, tool: u8, allowed: bool) -> i32 {
-    use crate::consent::Tool;
-    let tool = match tool {
-        1 => Tool::Files,
-        2 => Tool::Terminal,
-        _ => return -1,
-    };
+    let Some(tool) = crate::consent::Tool::from_number(tool) else { return -1 };
     match help_gate(rt) {
         Some(gate) if gate.set_tool(tool, allowed) => 0,
         _ => -1,
@@ -5718,6 +5749,35 @@ pub unsafe extern "C" fn selfremote_send_voice(rt: *mut SelfRemoteRuntime, data:
         payload: Some(pb::control_envelope::Payload::Voice(pb::Voice { data })),
     };
     i32::from(session.try_send_control(&env).is_err())
+}
+
+/// Chat, drawing, choice of a screen, restart, administrator rights and facts about the
+/// computer, see `assist.rs` for the JSON. Arrives as the event `assist`. What a help
+/// program offers in `host` is also what its person can be asked about.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_send_assist_json(rt: *mut SelfRemoteRuntime, json: *const c_char) -> i32 {
+    use crate::{assist::Assist, consent::Tool};
+    if rt.is_null() || json.is_null() {
+        return -1;
+    }
+    let Some(assist) = CStr::from_ptr(json).to_str().ok().and_then(|j| serde_json::from_str::<Assist>(j).ok()) else {
+        return -2;
+    };
+    if let (Some(gate), Assist::Host { can_info, can_restart, can_elevate, .. }) = (help_gate(rt), &assist) {
+        let offers = [(Tool::Info, *can_info), (Tool::Restart, *can_restart), (Tool::Elevate, *can_elevate)];
+        gate.offer(&offers.iter().filter(|(_, can)| *can).map(|(tool, _)| *tool).collect::<Vec<_>>());
+    }
+    send_control_async(&*rt, pb::control_envelope::Payload::Assist(assist.to_pb()))
+}
+
+/// Wakes a computer in this network. 0 when the packet was sent, nobody answers it.
+#[no_mangle]
+pub unsafe extern "C" fn selfremote_wake(mac: *const c_char) -> i32 {
+    if mac.is_null() {
+        return -1;
+    }
+    let is_sent = CStr::from_ptr(mac).to_str().is_ok_and(crate::wake::send);
+    if is_sent { 0 } else { -2 }
 }
 
 /// Tells the other side whether this device can talk and whether its microphone is on.

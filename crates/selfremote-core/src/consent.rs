@@ -7,13 +7,14 @@
 //! number that led here is worthless. When the line breaks, the session waits
 //! a short time for the very same device. A goodbye from either side is final.
 
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 
 use tokio::sync::{oneshot, watch};
 
-use crate::protocol::pb::{self, control_envelope::Payload};
+use crate::assist::What;
+use crate::protocol::pb::{self, assist::Kind, control_envelope::Payload};
 use crate::pty_service::PtyManager;
 
 /// Sent instead of a final answer while the person is being asked.
@@ -23,6 +24,8 @@ pub const CONSENT_DENIED: &str = "consent-denied";
 pub const CONSENT_TIMEOUT: &str = "consent-timeout";
 /// Another request is on the screen right now.
 pub const CONSENT_BUSY: &str = "consent-busy";
+/// This computer does not offer it.
+pub const NOT_OFFERED: &str = "not-offered";
 /// Status text for the waiting admin.
 pub const STATUS_AWAITING_CONSENT: &str = "awaiting consent";
 
@@ -53,6 +56,29 @@ pub enum Permission {
 pub enum Tool {
     Files = 1,
     Terminal = 2,
+    /// Facts about the computer.
+    Info = 3,
+    /// Every restart has its own question, a yes is used up at once.
+    Restart = 4,
+    /// Administrator rights. Windows asks the person once more.
+    Elevate = 5,
+}
+
+impl Tool {
+    pub fn from_number(number: u8) -> Option<Self> {
+        [Self::Files, Self::Terminal, Self::Info, Self::Restart, Self::Elevate]
+            .into_iter()
+            .find(|tool| *tool as u8 == number)
+    }
+
+    pub(crate) fn of(what: What) -> Option<Self> {
+        match what {
+            What::Host => None,
+            What::Info => Some(Self::Info),
+            What::Restart => Some(Self::Restart),
+            What::Elevate => Some(Self::Elevate),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -78,6 +104,8 @@ pub struct Status {
     pub terminal_open: bool,
     pub files_allowed: bool,
     pub terminal_allowed: bool,
+    pub info_allowed: bool,
+    pub elevate_allowed: bool,
     /// The person is being asked about this right now.
     pub question: Option<Tool>,
     /// The line is broken and the session waits for the same device.
@@ -97,6 +125,9 @@ struct State {
     terminals: Vec<Weak<PtyManager>>,
     files: ToolState,
     terminal: ToolState,
+    info: ToolState,
+    restart: ToolState,
+    elevate: ToolState,
     question: Option<(Tool, Instant)>,
 }
 
@@ -105,6 +136,9 @@ impl State {
         match tool {
             Tool::Files => &mut self.files,
             Tool::Terminal => &mut self.terminal,
+            Tool::Info => &mut self.info,
+            Tool::Restart => &mut self.restart,
+            Tool::Elevate => &mut self.elevate,
         }
     }
 
@@ -125,6 +159,8 @@ impl State {
                     terminals.close_all();
                 }
             }
+            // The app itself ends what it started.
+            Tool::Info | Tool::Restart | Tool::Elevate => {}
         }
     }
 }
@@ -136,6 +172,8 @@ pub struct ConsentGate {
     wait_ms: AtomicU64,
     resume_ms: AtomicU64,
     app_files: AtomicBool,
+    /// One bit per tool of the app, see `offer`.
+    offers: AtomicU8,
 }
 
 impl std::fmt::Debug for ConsentGate {
@@ -216,6 +254,9 @@ impl ConsentGate {
                 terminals: Vec::new(),
                 files: ToolState::default(),
                 terminal: ToolState::default(),
+                info: ToolState::default(),
+                restart: ToolState::default(),
+                elevate: ToolState::default(),
                 question: None,
             }),
             control: watch::channel(false).0,
@@ -223,6 +264,7 @@ impl ConsentGate {
             wait_ms: AtomicU64::new(CONSENT_WAIT.as_millis() as u64),
             resume_ms: AtomicU64::new(RESUME_WAIT.as_millis() as u64),
             app_files: AtomicBool::new(false),
+            offers: AtomicU8::new(0),
         })
     }
 
@@ -349,8 +391,11 @@ impl ConsentGate {
     /// The other side wants to use `tool`. Without a permission this puts the
     /// question on the screen and says why it does not work yet.
     pub(crate) fn use_tool(&self, tool: Tool) -> Result<(), &'static str> {
+        if !matches!(tool, Tool::Files | Tool::Terminal) && self.offers.load(Ordering::Relaxed) & 1 << tool as u8 == 0 {
+            return Err(NOT_OFFERED);
+        }
         let mut state = self.lock();
-        if state.phase != Phase::Running || !self.has_control() {
+        if state.phase != Phase::Running || !(self.has_control() || tool == Tool::Info) {
             return Err(CONSENT_DENIED);
         }
         if state.tool(tool).allowed {
@@ -389,8 +434,13 @@ impl ConsentGate {
             return false;
         }
         state.question = None;
-        *state.tool(tool) = ToolState { allowed: true, refused_at: None };
+        *state.tool(tool) = ToolState { allowed: tool != Tool::Restart, refused_at: None };
         true
+    }
+
+    /// Questions the app can handle. Anything else is refused without asking.
+    pub(crate) fn offer(&self, tools: &[Tool]) {
+        self.offers.store(tools.iter().fold(0, |bits, tool| bits | 1 << *tool as u8), Ordering::Relaxed);
     }
 
     pub(crate) fn allows(&self, tool: Tool) -> bool {
@@ -425,6 +475,9 @@ impl ConsentGate {
         Self::stop_tools(state);
         state.files = ToolState::default();
         state.terminal = ToolState::default();
+        state.info = ToolState::default();
+        state.restart = ToolState::default();
+        state.elevate = ToolState::default();
     }
 
     pub fn has_control(&self) -> bool {
@@ -450,6 +503,8 @@ impl ConsentGate {
                 .any(|t| t.open_count() > 0),
             files_allowed: state.files.allowed,
             terminal_allowed: state.terminal.allowed,
+            info_allowed: state.info.allowed,
+            elevate_allowed: state.elevate.allowed,
             question: state.question.map(|(tool, _)| tool),
             interrupted: state.lost_since.is_some(),
         }
@@ -480,6 +535,14 @@ impl ConsentGate {
         }
         // While a question is open nobody but the person may reach the buttons.
         let is_asked = self.lock().question.is_some();
+        if let Payload::Assist(assist) = &payload {
+            return match assist.kind {
+                Some(Kind::Text(_) | Kind::Ask(_) | Kind::Screen(_)) => Some(payload),
+                // A drawing must not cover the question.
+                Some(Kind::Stroke(_)) if !is_asked => Some(payload),
+                _ => None,
+            };
+        }
         if self.has_control() && !is_asked {
             return Some(payload);
         }

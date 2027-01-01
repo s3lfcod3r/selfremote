@@ -3,6 +3,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::mpsc::Sender;
 use std::sync::Mutex;
 
+use selfremote_core::assist::Assist;
 use selfremote_core::ffi::{self, SelfRemoteRuntime};
 use serde::Deserialize;
 
@@ -15,7 +16,7 @@ pub enum Phase { #[default] Ready, Asking, Running, Over }
 
 /// What mouse and keyboard alone do not include. The numbers are those of the core.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Tool { Files = 1, Terminal = 2 }
+pub enum Tool { Files = 1, Terminal = 2, /** facts about this computer */ Info = 3 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Network { #[default] Connecting, Reachable, Offline, Refused }
@@ -30,6 +31,7 @@ pub struct Status {
     pub interrupted: bool,
     pub files_allowed: bool,
     pub terminal_allowed: bool,
+    pub info_allowed: bool,
     pub network: Network,
     pub question: Option<Tool>,
     pub request: u32,
@@ -46,8 +48,10 @@ impl Status {
             interrupted: has(5),
             files_allowed: has(6),
             terminal_allowed: has(7),
+            info_allowed: has(13),
             network: [Network::Connecting, Network::Reachable, Network::Offline, Network::Refused][(bits >> 8 & 3) as usize],
-            question: match bits >> 10 & 3 { 1 => Some(Tool::Files), 2 => Some(Tool::Terminal), _ => None },
+            // A restart and administrator rights are not offered here, so nobody is asked about them.
+            question: match bits >> 10 & 7 { 1 => Some(Tool::Files), 2 => Some(Tool::Terminal), 3 => Some(Tool::Info), _ => None },
             request: (bits >> 32) as u32,
         }
     }
@@ -84,6 +88,7 @@ pub struct ControlEvent {
     pub clip_kind: i32,
     pub local_path: Option<String>,
     pub data_b64: Option<String>,
+    pub assist: Option<Assist>,
 }
 
 pub enum FromCore {
@@ -189,9 +194,16 @@ impl Bridge {
         unsafe { ffi::selfremote_help_set_control(self.runtime, allowed) };
     }
 
-    /// Answers the open question, or takes a permission back.
-    pub fn set_tool(&self, tool: Tool, allowed: bool) {
-        unsafe { ffi::selfremote_help_set_tool(self.runtime, tool as u8, allowed) };
+    /// Answers the open question, or takes a permission back. A yes only counts while the question is open.
+    pub fn set_tool(&self, tool: Tool, allowed: bool) -> bool {
+        unsafe { ffi::selfremote_help_set_tool(self.runtime, tool as u8, allowed) == 0 }
+    }
+
+    /// False when nobody is there to hear it.
+    pub fn send_assist(&self, assist: &Assist) -> bool {
+        let Ok(json) = serde_json::to_string(assist) else { return false };
+        let json = text(&json);
+        unsafe { ffi::selfremote_send_assist_json(self.runtime, json.as_ptr()) == 0 }
     }
 
     pub fn send_picture(&self, window: u32, is_key: bool, time_us: u64, size: (u16, u16), data: &[u8]) -> i32 {
@@ -256,11 +268,16 @@ mod tests {
         let s = Status::unpack(2 | 1 << 2 | 1 << 6 | 1 << 8 | 2 << 10 | 77 << 32);
         assert_eq!((s.phase, s.control, s.files_allowed, s.terminal_allowed), (Phase::Running, true, true, false));
         assert_eq!((s.network, s.question, s.request), (Network::Reachable, Some(Tool::Terminal), 77));
+        let s = Status::unpack(2 | 3 << 10 | 1 << 13);
+        assert_eq!((s.question, s.info_allowed, s.terminal_allowed), (Some(Tool::Info), true, false));
+        assert_eq!(Status::unpack(2 | 5 << 10).question, None, "never offered here");
     }
 
     #[test]
     fn reads_messages_with_missing_fields() {
         let event: ControlEvent = serde_json::from_str(r#"{"type":"mouse","window_id":5,"x":1.5,"y":2,"event_type":1,"button":1,"new":true}"#).unwrap();
         assert_eq!((event.kind.as_str(), event.window_id, event.button), ("mouse", Some(5), 1));
+        let event: ControlEvent = serde_json::from_str(r#"{"type":"assist","assist":{"kind":"screen","id":3}}"#).unwrap();
+        assert_eq!(event.assist, Some(Assist::Screen { id: 3 }));
     }
 }

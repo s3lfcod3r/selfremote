@@ -9,6 +9,7 @@ import VideoToolbox
 public final class PicturePlayer: @unchecked Sendable {
     private static let keyPause = 0.35
     private static let mostHevcFailures = 3
+    private static let stillPatience = 5.0
 
     public static var canHevc: Bool { VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) }
 
@@ -30,6 +31,8 @@ public final class PicturePlayer: @unchecked Sendable {
     private var hevcFailures = 0
     private var pace = PicturePace()
     private var size = CGSize.zero
+    private var still: (@Sendable (Data?) -> Void)?
+    private var stillNumber = 0
 
     /// On the main thread.
     public init(onSize: @escaping @Sendable (CGSize) -> Void, onKeyNeeded: @escaping @Sendable () -> Void,
@@ -65,6 +68,29 @@ public final class PicturePlayer: @unchecked Sendable {
         }
     }
 
+    /// The next picture that stands alone, as a PNG in full size. Nil when none comes in time. On any thread.
+    public func takeStill(_ done: @escaping @Sendable (Data?) -> Void) {
+        queue.async { [self] in
+            still?(nil)
+            still = done
+            stillNumber += 1
+            let number = stillNumber
+            onKeyNeeded()
+            queue.asyncAfter(deadline: .now() + Self.stillPatience) { [weak self] in
+                guard let self, self.stillNumber == number, let late = self.still else { return }
+                self.still = nil
+                late(nil)
+            }
+        }
+    }
+
+    private func handStill(_ picture: PictureParts.Picture, of data: Data, _ format: CMVideoFormatDescription) {
+        guard let done = still else { return }
+        still = nil
+        // Packing takes longer than a picture may wait.
+        DispatchQueue.global(qos: .userInitiated).async { done(StillPicture.png(picture, of: data, format)) }
+    }
+
     public func setFar(_ isFar: Bool) {
         queue.async { [self] in pace.isFar = isFar }
     }
@@ -86,6 +112,7 @@ public final class PicturePlayer: @unchecked Sendable {
                 continue
             }
             show(picture, of: data, format, isKey: standsAlone)
+            if standsAlone { handStill(picture, of: data, format) }
         }
     }
 

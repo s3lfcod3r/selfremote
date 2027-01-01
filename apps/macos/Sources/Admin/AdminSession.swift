@@ -8,7 +8,7 @@ import SelfLook
 @MainActor
 final class AdminSession: ObservableObject {
     enum Stage: Equatable { case dialing, waiting, open, resuming, over }
-    enum Ending: Equatable { case person, otherPerson, lost, refused(Refusal) }
+    enum Ending: Equatable { case person, otherPerson, lost, refused(Refusal), restarting(number: String) }
 
     struct Numbers: Equatable {
         var seconds = 0
@@ -20,6 +20,8 @@ final class AdminSession: ObservableObject {
     private static let answerTime: TimeInterval = 25
     private static let hostStatePause = 2
     private static let quietAfter: TimeInterval = 3.5
+    /// A computer that goes down for a restart does not always say goodbye.
+    private static let goneAfter: TimeInterval = 10
     private static let pictureLogPause = 5
 
     let number: String
@@ -38,6 +40,7 @@ final class AdminSession: ObservableObject {
 
     let files: FilesModel
     let terminal: TerminalModel
+    let assist: AssistModel
     private(set) var player: PicturePlayer!
     var onStage: ((_ before: Stage, _ now: Stage) -> Void)?
     var onOver: ((Ending) -> Void)?
@@ -63,6 +66,7 @@ final class AdminSession: ObservableObject {
         self.name = name
         files = FilesModel(core: core)
         terminal = TerminalModel(core: core)
+        assist = AssistModel(core: core)
         let feed = self.feed
         player = PicturePlayer(
             onSize: { [weak self] size in
@@ -97,6 +101,7 @@ final class AdminSession: ObservableObject {
         core.disconnect()
         line += 1
         go(to: .over)
+        assist.interrupt()
         if wasOpen { LogRecorder.shared.note(.ended(ending == .person ? .person : .lost)) }
         onOver?(ending)
     }
@@ -150,9 +155,17 @@ final class AdminSession: ObservableObject {
             }
         case .connected(let name): connected(name)
         case .failed(let refusal): failed(refusal)
-        case .lost: if stage == .open { interrupted() }
-        case .ended: if stage == .open { end(.otherPerson) }
+        case .lost: if stage == .open, !restarts() { interrupted() }
+        case .ended: if stage == .open, !restarts() { end(.otherPerson) }
         }
+    }
+
+    /// The line is gone because the other computer restarts: nobody is called back under the old number.
+    private func restarts() -> Bool {
+        let number = assist.desk.comeBackNumber
+        guard !number.isEmpty else { return false }
+        end(.restarting(number: number))
+        return true
     }
 
     private func connected(_ hostName: String) {
@@ -175,6 +188,7 @@ final class AdminSession: ObservableObject {
         core.requestApps()
         core.startScreen()
         core.askHostState()
+        assist.connected()
         clipboard.start()
         startClock()
         go(to: .open)
@@ -207,6 +221,7 @@ final class AdminSession: ObservableObject {
         way = nil
         files.interrupt()
         terminal.interrupt()
+        assist.interrupt()
         clipboard.stop()
         go(to: .resuming)
         tryAgain()
@@ -240,6 +255,8 @@ final class AdminSession: ObservableObject {
         switch event.type {
         case "link_quality": showLink(event)
         case "host_state": setControl(event.canControl ?? true)
+        case "assist":
+            if let message = event.assist { assist.receive(message) }
         case "cursor": cursor = event.kind ?? "arrow"
         case "clipboard_sync":
             if (event.clipKind ?? 0) == 0, let text = event.text { clipboard.take(text) }
@@ -288,7 +305,10 @@ final class AdminSession: ObservableObject {
         let now = ProcessInfo.processInfo.systemUptime
         let (fps, kbps) = feed.numbers(at: now)
         numbers = Numbers(seconds: Int(Date().timeIntervalSince(openedAt)), fps: fps, kbps: kbps, rtt: numbers.rtt)
-        isQuiet = now - max(lastEvent, feed.last ?? 0) > Self.quietAfter
+        let silence = now - max(lastEvent, feed.last ?? 0)
+        isQuiet = silence > Self.quietAfter
+        assist.tick()
+        if silence > Self.goneAfter, restarts() { return }
         if !hasPicture, feed.last.map({ now - $0 < Self.quietAfter }) ?? false, pictureSize != .zero { hasPicture = true }
         if tick % Self.pictureLogPause == 0, fps > 0 {
             LogRecorder.shared.note(.picture(fps: fps, width: Int(pictureSize.width), height: Int(pictureSize.height), kbps: kbps, rtt: numbers.rtt))

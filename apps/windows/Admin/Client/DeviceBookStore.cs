@@ -189,6 +189,10 @@ public sealed class ManagedRemoteDevice : ObservableBase
     [JsonPropertyName("lastConnectedMs")]
     public ulong LastConnectedMs { get; set; }
 
+    /// Network cards of an own computer with permanent access, to wake it.
+    [JsonPropertyName("wakeMacs")]
+    public List<string> WakeMacs { get; set; } = new();
+
     [JsonIgnore]
     public string FormattedTarget
     {
@@ -245,6 +249,8 @@ public sealed class DeviceBookStore : ObservableBase
             var list = JsonSerializer.Deserialize<List<ManagedRemoteDevice>>(raw);
             if (list != null)
             {
+                foreach (var device in list)
+                    device.WakeMacs = AssistRules.WakeMacs(device.WakeMacs);
                 ReplaceSorted(list);
             }
         }
@@ -484,6 +490,14 @@ public sealed class DeviceBookStore : ObservableBase
         ReplaceSorted(list);
         Persist();
         return created;
+    }
+
+    public void RememberWakeMacs(string id, IReadOnlyList<string> macs)
+    {
+        var device = Devices.FirstOrDefault(d => d.Id == id);
+        if (device == null || device.WakeMacs.SequenceEqual(macs)) return;
+        device.WakeMacs = macs.ToList();
+        Persist();
     }
 
     public void ToggleFavorite(string id)

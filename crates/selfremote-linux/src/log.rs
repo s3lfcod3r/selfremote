@@ -65,11 +65,11 @@ pub fn known(word: &str, words: &[&'static str]) -> &'static str {
 }
 
 const ENCODERS: [&str; 3] = ["openh264", "vaapi", "nvenc"];
-const THREADS: [&str; 6] = ["main", "session", "picture", "desktop", "sound", "clipboard"];
-const PARTS: [&str; 34] = [
+const THREADS: [&str; 8] = ["main", "session", "picture", "desktop", "sound", "clipboard", "drawing", "facts"];
+const PARTS: [&str; 40] = [
     "block", "bridge", "cast", "clipboard", "desk", "encoder", "input", "keys", "libs", "log", "main", "pointer", "quality", "save", "session",
     "share", "single", "sound", "stream", "system", "voice", "workfolder", "ui/mod", "ui/view", "ui/place", "ui/style", "ui/icons", "x11/mod", "x11/input",
-    "x11/keymap", "x11/memory", "x11/pointer", "x11/screen", "texts",
+    "x11/keymap", "x11/memory", "x11/pointer", "x11/screen", "texts", "chat", "facts", "session/assist", "ui/chat", "x11/ink", "x11/overlay",
 ];
 
 /// The part of the program a crash happened in.
@@ -81,7 +81,7 @@ fn part(file: &str) -> &'static str {
 }
 
 fn tool(tool: Tool) -> &'static str {
-    match tool { Tool::Files => "files", Tool::Terminal => "terminal" }
+    match tool { Tool::Files => "files", Tool::Terminal => "terminal", Tool::Info => "info" }
 }
 
 impl Display for Event<'_> {
@@ -181,7 +181,11 @@ pub fn compare(before: &Status, after: &Status) {
     if let Some(tool) = after.question.filter(|_| before.question != after.question) {
         note(Event::Question(tool));
     }
-    for (tool, was, is) in [(Tool::Files, before.files_allowed, after.files_allowed), (Tool::Terminal, before.terminal_allowed, after.terminal_allowed)] {
+    let tools = [
+        (Tool::Files, before.files_allowed, after.files_allowed), (Tool::Terminal, before.terminal_allowed, after.terminal_allowed),
+        (Tool::Info, before.info_allowed, after.info_allowed),
+    ];
+    for (tool, was, is) in tools {
         if was != is {
             note(Event::Allowed(tool, is));
         }

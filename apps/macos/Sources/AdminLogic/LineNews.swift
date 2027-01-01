@@ -70,3 +70,35 @@ public enum Resume {
         }
     }
 }
+
+/// After a restart the other computer comes back with a number that is already known. Its person is asked again.
+public struct ComeBack: Equatable, Sendable {
+    public static let longest: TimeInterval = 15 * 60
+    private static let pauses: [TimeInterval] = [5, 6, 7, 8]
+    /// A server that is asked too often needs a rest.
+    private static let restPause: TimeInterval = 30
+
+    public let number: String
+    private let since: TimeInterval
+    private var attempts = 0
+
+    /// Nil when the other side has sent something that is not a number.
+    public init?(number: String, at now: TimeInterval) {
+        guard DeviceNumber.isComplete(number) else { return nil }
+        self.number = DeviceNumber.digits(number)
+        since = now
+    }
+
+    public static let firstPause = pauses[0]
+
+    /// Seconds until the next call, or nil when it is over: the person has answered, or it takes too long.
+    public mutating func pause(after refusal: Refusal, at now: TimeInterval) -> TimeInterval? {
+        switch refusal {
+        case .declined, .noReply, .busy: return nil
+        case .unknownNumber, .tooOften, .unreachable: break
+        }
+        guard now - since < Self.longest else { return nil }
+        attempts += 1
+        return refusal == .tooOften ? Self.restPause : Self.pauses[min(attempts, Self.pauses.count - 1)]
+    }
+}

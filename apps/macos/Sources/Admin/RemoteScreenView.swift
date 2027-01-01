@@ -5,6 +5,8 @@ import SwiftUI
 
 struct RemoteScreen: NSViewRepresentable {
     @ObservedObject var session: AdminSession
+    /// Only watched, so that the view follows when drawing begins or ends.
+    @ObservedObject var assist: AssistModel
 
     func makeNSView(context: Context) -> RemoteScreenView { RemoteScreenView(session: session) }
     func updateNSView(_ view: RemoteScreenView, context: Context) { view.refresh() }
@@ -13,6 +15,7 @@ struct RemoteScreen: NSViewRepresentable {
 /// Shows the other screen and passes on what mouse and keyboard do in it.
 final class RemoteScreenView: NSView, NSTextInputClient {
     private static let movePause = 0.012
+    private static let escape: UInt16 = 53
     private static let cursors: [String: NSCursor] = [
         "ibeam": .iBeam, "pointing_hand": .pointingHand, "resize_lr": .resizeLeftRight, "resize_ud": .resizeUpDown,
         "open_hand": .openHand, "closed_hand": .closedHand, "crosshair": .crosshair,
@@ -21,6 +24,7 @@ final class RemoteScreenView: NSView, NSTextInputClient {
     private static let own: Set<String> = ["q", "h"]
 
     private let session: AdminSession
+    private let strokes = StrokeView()
     private var marked = ""
     /// What was sent for a key that is held, so that exactly that is released again.
     private var pressed: [UInt16: KeyPlan.Stroke] = [:]
@@ -35,6 +39,16 @@ final class RemoteScreenView: NSView, NSTextInputClient {
         wantsLayer = true
         layer?.backgroundColor = CGColor(gray: 0, alpha: 1)
         layer?.addSublayer(session.player.layer)
+        strokes.place = { [weak self] in self?.place ?? PicturePlace(view: .zero, picture: .zero, screen: .zero) }
+        strokes.onSend = { [weak session] in session?.assist.send($0) }
+        strokes.onPress = { [weak self] in
+            guard let self else { return }
+            self.window?.makeFirstResponder(self)
+        }
+        addSubview(strokes)
+        // The picture is a layer without a view.
+        strokes.wantsLayer = true
+        strokes.layer?.zPosition = 1
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel(Texts.screen(of: session.name))
@@ -55,12 +69,20 @@ final class RemoteScreenView: NSView, NSTextInputClient {
 
     func refresh() {
         needsLayout = true
+        if strokes.isActive != isDrawing {
+            strokes.isActive = isDrawing
+            letGo()
+            // Esc has to arrive here.
+            if isDrawing { window?.makeFirstResponder(self) }
+            window?.invalidateCursorRects(for: self)
+        }
         if session.cursor != shownCursor {
             shownCursor = session.cursor
             window?.invalidateCursorRects(for: self)
         }
     }
 
+    private var isDrawing: Bool { session.assist.isDrawing }
     private var place: PicturePlace { session.place(in: bounds.size) }
 
     override func layout() {
@@ -69,10 +91,11 @@ final class RemoteScreenView: NSView, NSTextInputClient {
         CATransaction.setDisableActions(true)
         // In the middle, so it does not matter from which side is counted.
         session.player.layer.frame = place.frame
+        strokes.frame = bounds
         CATransaction.commit()
     }
 
-    override func resetCursorRects() { addCursorRect(place.frame, cursor: Self.cursors[session.cursor] ?? .arrow) }
+    override func resetCursorRects() { addCursorRect(place.frame, cursor: isDrawing ? .crosshair : Self.cursors[session.cursor] ?? .arrow) }
 
     // MARK: - Mouse
 
@@ -122,7 +145,7 @@ final class RemoteScreenView: NSView, NSTextInputClient {
         session.mouse(.up, at: point, button: button, clicks: event.clickCount, held: KeyPlan.Modifiers(event.modifierFlags))
     }
 
-    override func mouseMoved(with event: NSEvent) { move(.move, event) }
+    override func mouseMoved(with event: NSEvent) { if !isDrawing { move(.move, event) } }
     override func mouseDown(with event: NSEvent) { press(event, 0) }
     override func mouseUp(with event: NSEvent) { release(event, 0) }
     override func mouseDragged(with event: NSEvent) { move(.drag, event) }
@@ -153,6 +176,7 @@ final class RemoteScreenView: NSView, NSTextInputClient {
     }
 
     override func keyDown(with event: NSEvent) {
+        if isDrawing, event.keyCode == Self.escape { return session.assist.setDrawing(false) }
         let held = KeyPlan.Modifiers(event.modifierFlags)
         let action = KeyPlan.action(key: event.keyCode, letter: event.charactersIgnoringModifiers ?? "", held: held, system: session.system)
         // While an accent waits for its letter, every key belongs to the input system.

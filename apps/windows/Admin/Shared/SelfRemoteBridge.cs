@@ -35,7 +35,7 @@ public sealed unsafe partial class SelfRemoteBridge : IDisposable
     public Action<string>? OnDiagProgress { get; set; }
     public Action<LinkDiagReportModel>? OnDiagResult { get; set; }
 
-    public SelfRemoteBridge(string? deviceName = null, string? configDir = null)
+    public SelfRemoteBridge(string? deviceName = null, string? configDir = null, string? returnSecret = null)
     {
         var name = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim();
         if (string.IsNullOrWhiteSpace(name))
@@ -44,7 +44,7 @@ public sealed unsafe partial class SelfRemoteBridge : IDisposable
         _selfHandle = GCHandle.Alloc(this, GCHandleType.Normal);
 
 #if HELP_PROGRAM
-        _runtime = selfremote_help_runtime_create();
+        _runtime = CreateHelpRuntime(returnSecret);
 #else
         var nameBytes = ToNullTerminatedUtf8(name);
         fixed (byte* pName = nameBytes)

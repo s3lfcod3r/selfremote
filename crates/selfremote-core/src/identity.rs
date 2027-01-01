@@ -427,10 +427,13 @@ impl DeviceIdentity {
 
     /// Create an ephemeral in-memory identity (useful for tests).
     pub fn ephemeral(device_name: &str) -> Result<Self> {
+        Self::with_secret(device_name, generate_iroh_secret())
+    }
+
+    fn with_secret(device_name: &str, iroh_secret: SecretKey) -> Result<Self> {
         let device_id = Uuid::new_v4().to_string();
         let (_cert_pem, _key_pem, cert_der, key_der) = generate_self_signed(&device_id)?;
         let cert_fingerprint = sha256_hex(&cert_der);
-        let iroh_secret = generate_iroh_secret();
         let device_code = derive_device_code(iroh_secret.public().as_bytes());
         let (admin_root, admin_cert) = crate::admin::credentials(&iroh_secret, None);
         Ok(Self {
@@ -457,12 +460,27 @@ impl DeviceIdentity {
     /// Identity of a help program: never written to disk, no admin certificate,
     /// a fresh number each time, and nobody gets in without permission.
     pub fn for_help() -> Result<Self> {
+        Self::for_help_with(generate_iroh_secret())
+    }
+
+    fn for_help_with(secret: SecretKey) -> Result<Self> {
         Ok(Self {
             admin_cert: String::new(),
             require_pin_always: true,
             consent: Some(ConsentGate::new()),
-            ..Self::ephemeral(&help_device_name())?
+            ..Self::with_secret(&help_device_name(), secret)?
         })
+    }
+
+    /// Key and number for the time after a restart. Nobody has used them before,
+    /// and whoever comes then is asked about like everybody else.
+    pub fn prepare_return() -> (String, String) {
+        let secret = generate_iroh_secret();
+        (hex::encode(secret.to_bytes()), derive_device_code(secret.public().as_bytes()))
+    }
+
+    pub fn for_return(secret_hex: &str) -> Option<Self> {
+        Self::for_help_with(decode_secret_hex(secret_hex)?).ok()
     }
 
     pub fn rustls_cert_and_key(&self) -> (Vec<CertificateDer<'static>>, PrivateKeyDer<'static>) {

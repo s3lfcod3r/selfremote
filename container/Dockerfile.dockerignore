@@ -11,3 +11,4 @@ container/web/pkg
 !crates/selfremote-web
 crates/selfremote-web/target
 !crates/selfremote-core/src/transport/delivery.rs
+!crates/selfremote-core/src/assist.rs

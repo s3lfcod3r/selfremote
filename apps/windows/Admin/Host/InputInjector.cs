@@ -39,6 +39,10 @@ public sealed class InputInjector : IDisposable
     public bool SilentMode { get; set; } = true;
     public bool HoverCursorSync { get; set; } = true;
 
+    /// <summary>The screen that is shown as the whole desktop; the mouse goes there.</summary>
+    public ScreenArea Screen { get => _screen; set => _screen = value; }
+    private volatile ScreenArea _screen = ScreenArea.Main;
+
     public Action<string>? OnDebugLog { get; set; }
     public Action<string>? OnCursorKindChanged { get; set; }
     public Action<uint>? OnNormalWindowInteracted { get; set; }
@@ -373,7 +377,8 @@ public sealed class InputInjector : IDisposable
             return;
         }
 
-        double dpi = Win32Interop.GetDpiScale(IntPtr.Zero);
+        var screen = Screen;
+        double dpi = screen.Width > 0 ? screen.Scale : Win32Interop.GetDpiScale(IntPtr.Zero);
         if (dpi <= 0.1) dpi = 1.0;
 
         switch (msg.Type)
@@ -386,8 +391,8 @@ public sealed class InputInjector : IDisposable
                     ScheduleHostCursorRestore(20);
                     return;
                 }
-                int px = (int)Math.Round((msg.X ?? 0f) * dpi);
-                int py = (int)Math.Round((msg.Y ?? 0f) * dpi);
+                int px = screen.Left + (int)Math.Round((msg.X ?? 0f) * dpi);
+                int py = screen.Top + (int)Math.Round((msg.Y ?? 0f) * dpi);
                 uint button = msg.Button ?? 0;
 
                 if (type == 0)
@@ -455,8 +460,8 @@ public sealed class InputInjector : IDisposable
                 if (wheelX == 0 && wheelY == 0)
                     break;
 
-                int px = (int)Math.Round((msg.X ?? 0f) * dpi);
-                int py = (int)Math.Round((msg.Y ?? 0f) * dpi);
+                int px = screen.Left + (int)Math.Round((msg.X ?? 0f) * dpi);
+                int py = screen.Top + (int)Math.Round((msg.Y ?? 0f) * dpi);
                 MoveCursorIfNeeded(px, py);
                 EmitScrollWheelInputs(wheelX, wheelY);
                 break;

@@ -5,7 +5,7 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.5.0-33A78C)
+![Version](https://img.shields.io/badge/version-1.6.0-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
@@ -43,6 +43,8 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - **One file**, no installation, no account
 - Shows a **number for exactly one session** — afterwards it is worthless
 - The person chooses **View and control** or **View only**, can take control back and can **end** the session at any time
+- **Messages** to each other, and the person who helps can **draw** on the screen to point something out
+- Facts about the computer, a **restart** that comes back, and **administrator rights** only after the person allowed each of them. For the rights Windows asks once more, and they end with the session
 - **Talk to each other**: everybody switches on only their own microphone, both are off at first
 - Leaves **no settings** on the computer, and a **log only if you save it** yourself, without private contents
 - **Cannot control anybody** — that part is not built in
@@ -50,28 +52,33 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 **🍎 Help program for the Mac** (macOS 14 or newer) — new, tested only by machine so far
 - See and control, shared clipboard for text and the sound of the Mac. Talking to each other is not built in yet
 - **Files and command line are always closed**
+- Messages, drawing on the screen, and facts about the computer after a question. A restart and administrator rights only exist on Windows
 - macOS asks once for the right to record the screen and to control. After the first start the program has to be allowed under **System Settings → Privacy & Security**
 
 **🍎 Admin program for the Mac** (`SelfRemote-Admin.app`, macOS 14 or newer) — new, tested only by machine so far
 - Unzip and open, **nothing is installed**. Unlocked once with a file from the web interface, like the portable one for Windows
 - The whole screen with sound, mouse, keyboard with accents and shared clipboard for text; **Command** acts as **Ctrl** on Windows and Linux
 - Files and command line only after the other person has allowed each of them. No microphone and no single windows yet
+- Switch screens, draw, write messages, save the picture, ask for facts, a restart or administrator rights, and wake up your own computers
 - **Nobody can control this Mac through it** — it never offers a connection. Its key lies in `~/Library/Application Support/SelfRemote-Admin`, readable only for you
 
 **🐧 Help program for Linux** (AppImage, 64 bit) — new, tested only by machine so far
 - Same number and same questions as under Windows, with files, command line, sound and talking to each other
-- X11 and Wayland (tested with GNOME). After the download the file has to be marked as executable
+- Messages, drawing on the screen, and facts about the computer after a question. A restart and administrator rights only exist on Windows
+- X11 and Wayland (tested with GNOME). Drawing and switching screens need X11. After the download the file has to be marked as executable
 
 **🐧 Admin program for Linux** (`SelfRemote-Admin-Linux.AppImage`, 64 bit) — new, tested only by machine so far
 - One file, **nothing is installed**. Unlocked once with a file from the web interface, like the portable one for Windows
 - The whole screen with sound, mouse, keyboard and shared clipboard for text, a full screen mode and **my computers** with online status
 - Files and command line only after the other person has allowed each of them. No microphone and no single windows yet
+- Switch screens, draw, write messages, save the picture, ask for facts, a restart or administrator rights, and wake up your own computers
 - **Nobody can control this computer through it** — it never offers a connection
 
 **📺 Help app for Android** (phone, tablet, TV box)
 - Same number, same **Allow** — works with fingers and with a remote control
 - **Viewing** works at once; for **controlling**, the app leads through the one switch Android asks for and turns it off again after the session
 - Receives text and files, lets you **talk to each other**, and shows **one folder that the person picks**, but gives no access to other files, sound or a command line
+- Messages in both directions, facts about the device after a question, and drawing on the screen while the switch for controlling is on
 - Protected content (banking apps, films) stays black — Android decides that
 
 **🖥️ Admin program for Windows**
@@ -80,9 +87,12 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 - **Files**, **command line** and **clipboard** of the other computer. The person there has to allow files and the command line one by one
 - **My computers**: address book with online status and a history of past sessions
 - **Permanent access** for your own computers as a Windows service, also on the lock screen (needs the setup)
+- **Switch screens**, draw, write messages, save the picture, ask for facts, a restart or administrator rights
+- **Wake up** your own computers in the same network
 
 **📱 Admin app for Android**
 - Connect by number, touch control, on-screen keyboard with special keys
+- Switch screens, draw, write messages, save the picture, ask for facts, a restart or administrator rights, and wake up your own computers
 - Address book and history
 
 **🎨 Design**
@@ -204,6 +214,7 @@ Admin app `com.selfremote.admin` (arm64) and help app `com.selfremote.help` (arm
 - **End-to-end encrypted**; the detour carries only encrypted data
 - A device can register **only itself**: its address is its public key, and every registration is signed
 - Entries are **deleted after three days** at the latest, there is no log of individual requests
+- **Administrator rights** on Windows: a second part of the program runs as a service for the session only, from a folder that only administrators can change. It delivers the picture and takes mouse and keyboard. Connection, permissions and files stay in the normal part. During that time it trusts the programs of the same Windows user as much as the help program itself
 - The help program loads **no foreign libraries** lying next to it
 - `scripts/check-foreign-servers.mjs` stops a build that would contact a server of somebody else
 - **Deliberate trade-off:** the programs are not signed, so Windows shows a warning when they are opened for the first time
@@ -291,6 +302,8 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - **Eine Datei**, keine Installation, kein Konto
 - Zeigt eine **Nummer für genau eine Sitzung** — danach ist sie wertlos
 - Die Person wählt **Sehen und steuern** oder **Nur zusehen**, kann die Steuerung zurücknehmen und die Sitzung jederzeit **beenden**
+- **Nachrichten** in beide Richtungen, und die helfende Person kann auf dem Bildschirm etwas **einzeichnen**
+- Angaben zum Computer, ein **Neustart** mit Wiederkommen und **Admin-Rechte** erst, wenn die Person jedes davon erlaubt hat. Bei den Admin-Rechten fragt Windows noch einmal, und sie enden mit der Sitzung
 - **Miteinander sprechen**: Jeder schaltet nur sein eigenes Mikrofon ein, beide sind anfangs aus
 - Hinterlässt **keine Einstellungen** auf dem Computer und ein **Protokoll nur, wenn du es selbst speicherst**, ohne private Inhalte
 - **Kann niemanden steuern** — dieser Teil ist nicht eingebaut
@@ -298,28 +311,33 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 **🍎 Hilfe-Programm für den Mac** (ab macOS 14) — neu, bisher nur automatisch getestet
 - Sehen und steuern, gemeinsame Zwischenablage für Text und der Ton des Macs. Miteinander sprechen geht dort noch nicht
 - **Dateien und Befehlszeile sind immer zu**
+- Nachrichten, Einzeichnen auf dem Bildschirm und Angaben zum Computer nach einer Frage. Neustart und Admin-Rechte gibt es nur unter Windows
 - macOS fragt einmal nach dem Recht, den Bildschirm aufzunehmen und zu steuern. Nach dem ersten Start muss das Programm unter **Systemeinstellungen → Datenschutz & Sicherheit** erlaubt werden
 
 **🍎 Admin-Programm für den Mac** (`SelfRemote-Admin.app`, ab macOS 14) — neu, bisher nur automatisch getestet
 - Entpacken und öffnen, **nichts wird installiert**. Einmal freischalten mit einer Datei aus der Web-Oberfläche, wie beim portablen für Windows
 - Der ganze Bildschirm mit Ton, Maus, Tastatur mit Akzenten und gemeinsamer Zwischenablage für Text; **Command** wirkt unter Windows und Linux wie **Strg**
 - Dateien und Befehlszeile erst, wenn die andere Person beides einzeln erlaubt hat. Mikrofon und einzelne Fenster gibt es noch nicht
+- Bildschirm wechseln, einzeichnen, Nachrichten schreiben, Bild speichern, Angaben, Neustart oder Admin-Rechte anfragen und eigene Rechner aufwecken
 - **Niemand kann diesen Mac darüber steuern** — es bietet nie eine Verbindung an. Sein Schlüssel liegt in `~/Library/Application Support/SelfRemote-Admin`, lesbar nur für dich
 
 **🐧 Hilfe-Programm für Linux** (AppImage, 64 Bit) — neu, bisher nur automatisch getestet
 - Gleiche Nummer und gleiche Fragen wie unter Windows, mit Dateien, Befehlszeile, Ton und Sprechen
-- X11 und Wayland (getestet mit GNOME). Nach dem Herunterladen muss die Datei als ausführbar markiert werden
+- Nachrichten, Einzeichnen auf dem Bildschirm und Angaben zum Computer nach einer Frage. Neustart und Admin-Rechte gibt es nur unter Windows
+- X11 und Wayland (getestet mit GNOME). Einzeichnen und Bildschirm wechseln gehen nur mit X11. Nach dem Herunterladen muss die Datei als ausführbar markiert werden
 
 **🐧 Admin-Programm für Linux** (`SelfRemote-Admin-Linux.AppImage`, 64 Bit) — neu, bisher nur automatisch getestet
 - Eine Datei, **nichts wird installiert**. Einmal freischalten mit einer Datei aus der Web-Oberfläche, wie beim portablen für Windows
 - Der ganze Bildschirm mit Ton, Maus, Tastatur und gemeinsamer Zwischenablage für Text, dazu Vollbild und **Meine Rechner** mit Online-Anzeige
 - Dateien und Befehlszeile erst, wenn die andere Person beides einzeln erlaubt hat. Mikrofon und einzelne Fenster gibt es noch nicht
+- Bildschirm wechseln, einzeichnen, Nachrichten schreiben, Bild speichern, Angaben, Neustart oder Admin-Rechte anfragen und eigene Rechner aufwecken
 - **Niemand kann diesen Computer darüber steuern** — es bietet nie eine Verbindung an
 
 **📺 Hilfe-App für Android** (Handy, Tablet, TV-Box)
 - Gleiche Nummer, gleiches **Erlauben** — mit dem Finger und mit der Fernbedienung bedienbar
 - **Zusehen** klappt sofort; zum **Steuern** führt die App durch den einen Schalter, den Android verlangt, und schaltet ihn nach der Sitzung wieder aus
 - Empfängt Text und Dateien, lässt euch **miteinander sprechen**, zeigt **einen Ordner, den die Person selbst auswählt**, gibt aber keinen Zugriff auf andere Dateien, Ton oder eine Befehlszeile
+- Nachrichten in beide Richtungen, Angaben zum Gerät nach einer Frage und Einzeichnen auf dem Bildschirm, solange der Schalter zum Steuern an ist
 - Geschützte Inhalte (Banking-Apps, Filme) bleiben schwarz — das bestimmt Android
 
 **🖥️ Admin-Programm für Windows**
@@ -328,9 +346,12 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 - **Dateien**, **Befehlszeile** und **Zwischenablage** des anderen Computers. Dateien und Befehlszeile muss die Person dort einzeln erlauben
 - **Meine Rechner**: Adressbuch mit Online-Anzeige und Verlauf der bisherigen Sitzungen
 - **Dauerzugriff** auf eigene Computer als Windows-Dienst, auch am Sperrbildschirm (braucht das Setup)
+- **Bildschirm wechseln**, einzeichnen, Nachrichten schreiben, Bild speichern, Angaben, Neustart oder Admin-Rechte anfragen
+- Eigene Rechner im selben Netz **aufwecken**
 
 **📱 Admin-App für Android**
 - Verbinden per Nummer, Steuern per Finger, Bildschirmtastatur mit Sondertasten
+- Bildschirm wechseln, einzeichnen, Nachrichten schreiben, Bild speichern, Angaben, Neustart oder Admin-Rechte anfragen und eigene Rechner aufwecken
 - Adressbuch und Verlauf
 
 **🎨 Design**
@@ -452,6 +473,7 @@ Admin-App `com.selfremote.admin` (arm64) und Hilfe-App `com.selfremote.help` (ar
 - **Ende-zu-Ende verschlüsselt**; über den Umweg laufen nur verschlüsselte Daten
 - Ein Gerät kann **nur sich selbst** anmelden: Seine Adresse ist sein öffentlicher Schlüssel, und jede Anmeldung ist signiert
 - Einträge werden **nach spätestens drei Tagen gelöscht**, einzelne Aufrufe werden nicht protokolliert
+- **Admin-Rechte** unter Windows: Ein zweiter Teil des Programms läuft nur für die Sitzung als Dienst, aus einem Ordner, den nur Administratoren ändern können. Er liefert das Bild und nimmt Maus und Tastatur an. Verbindung, Erlaubnisse und Dateien bleiben im normalen Teil. In dieser Zeit vertraut er Programmen desselben Windows-Benutzers so weit wie dem Hilfe-Programm selbst
 - Das Hilfe-Programm lädt **keine fremden Bibliotheken**, die neben ihm liegen
 - `scripts/check-foreign-servers.mjs` stoppt jeden Bau, der einen fremden Server ansprechen würde
 - **Bewusster Kompromiss:** Die Programme sind nicht signiert, deshalb warnt Windows beim ersten Öffnen

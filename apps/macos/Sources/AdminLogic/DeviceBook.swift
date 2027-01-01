@@ -18,11 +18,41 @@ public struct SavedDevice: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var number: String
+    /// Its network cards, when it is an own computer that can be woken up. Missing in the files of older versions.
+    public var wakeMacs: [String]?
 
-    public init(id: String, name: String, number: String) {
+    public init(id: String, name: String, number: String, wakeMacs: [String]? = nil) {
         self.id = id
         self.name = name
         self.number = number
+        self.wakeMacs = wakeMacs
+    }
+
+    /// Only addresses that can exist, whatever stands in the file.
+    public var wakeAddresses: [String] { WakeAddress.cleaned(wakeMacs ?? []) }
+}
+
+/// The address of a network card, as the core takes it: aa:bb:cc:dd:ee:ff.
+public enum WakeAddress {
+    public static let most = 4
+    private static let length = 12
+    private static let separators: Set<Character> = [":", "-", "."]
+
+    public static func normal(_ text: String) -> String? {
+        let text = text.trimmingCharacters(in: .whitespaces).lowercased()
+        guard text.allSatisfy({ $0.isASCII && ($0.isHexDigit || separators.contains($0)) }) else { return nil }
+        let digits = Array(text.filter(\.isHexDigit))
+        guard digits.count == length, digits.contains(where: { $0 != "0" }), digits.contains(where: { $0 != "f" }) else { return nil }
+        return stride(from: 0, to: length, by: 2).map { String(digits[$0...$0 + 1]) }.joined(separator: ":")
+    }
+
+    public static func cleaned(_ list: [String]) -> [String] {
+        var seen: [String] = []
+        for address in list.lazy.compactMap(normal) where !seen.contains(address) {
+            seen.append(address)
+            if seen.count == most { break }
+        }
+        return seen
     }
 }
 
@@ -70,6 +100,15 @@ public struct DeviceBook: Equatable, Sendable {
     public func name(of number: String) -> String? {
         let number = DeviceNumber.digits(number)
         return devices.first { $0.number == number }?.name
+    }
+
+    /// The book with the network cards of a saved computer. Nil when there is nothing new to keep.
+    public func remembering(wakeMacs: [String], of number: String) -> DeviceBook? {
+        let (number, addresses) = (DeviceNumber.digits(number), WakeAddress.cleaned(wakeMacs))
+        guard !addresses.isEmpty, let at = devices.firstIndex(where: { $0.number == number }), devices[at].wakeMacs != addresses else { return nil }
+        var next = devices
+        next[at].wakeMacs = addresses
+        return DeviceBook(devices: next)
     }
 
     static func plain(_ name: String) -> String {

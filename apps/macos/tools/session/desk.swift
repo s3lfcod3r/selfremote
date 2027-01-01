@@ -1,6 +1,6 @@
 // Hands and eyes of the session test on the Mac: finds and clicks buttons like a person, and opens a window that
 // writes down what reaches it. Only for tests, never part of the program.
-//   desk rights | screen | wide <width> | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch|field <text> | window <pid> | stage <log>
+//   desk rights | screen | wide <width> | mouse | return | click <x> <y> | texts <pid> | find <pid> button|switch|field|menu|item <text> | window <pid> | stage <log>
 //   desk tap <x> <y> [2] | type <text> [pid] | key <code> [command|shift|option|control ...] | place <pid> <text>
 //   desk move <pid> <x> <y> [<width> <height>] | colour <pid> <x> <y>
 import AppKit
@@ -69,7 +69,8 @@ func allTexts(_ element: AXUIElement) -> [String] {
 func windows(_ pid: pid_t) -> [AXUIElement] { children(AXUIElementCreateApplication(pid), kAXWindowsAttribute) }
 
 func find(_ pid: pid_t, kind: String, text: String) -> CGRect? {
-    let roles = ["switch": ["AXCheckBox", "AXSwitch", "AXToggle"], "field": ["AXTextField"]][kind] ?? ["AXButton", "AXRadioButton"]
+    let roles = ["switch": ["AXCheckBox", "AXSwitch", "AXToggle"], "field": ["AXTextField", "AXTextArea"],
+                 "menu": ["AXMenuButton", "AXPopUpButton"], "item": ["AXMenuItem"]][kind] ?? ["AXButton", "AXRadioButton"]
     var exact: CGRect?
     var similar: CGRect?
     for window in windows(pid) {

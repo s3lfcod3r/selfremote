@@ -20,6 +20,8 @@ final class AdminController {
     private var lastCall: (number: String, name: String)?
     private var filePanel: NSOpenPanel?
     private var lookTimer: Timer?
+    private var comeBack: ComeBack?
+    private var nextCall: DispatchWorkItem?
     private let logSaver: LogSaver
     var onHomeWanted: (() -> Void)?
     var onHomeUnwanted: (() -> Void)?
@@ -38,7 +40,8 @@ final class AdminController {
             guard let self, let last = self.lastCall else { return }
             self.connect(number: last.number, name: last.name)
         }
-        model.onCancel = { [weak self] in self?.session?.end() }
+        model.onCancel = { [weak self] in self?.cancel() }
+        model.onWake = { [weak self] device in self?.wake(device) }
         model.onHome = { [weak self] in self?.goHome() }
         model.onSaveDevice = { [weak self] in self?.saveDevice() }
         model.onRemoveDevice = { [weak self] id in
@@ -58,6 +61,7 @@ final class AdminController {
 
     func close() {
         lookTimer?.invalidate()
+        forgetRestart()
         session?.end()
     }
 
@@ -147,6 +151,16 @@ final class AdminController {
         return true
     }
 
+    private func wake(_ device: SavedDevice) {
+        let sent = device.wakeAddresses.map(AdminCore.wake)
+        model.wakeNote = sent.contains(true) ? Texts.wakeSent : Texts.didNotWork
+    }
+
+    /// An own computer has said how it can be woken up. Only saved ones are remembered.
+    private func remember(wakeMacs: [String], of number: String) {
+        if let next = book?.remembering(wakeMacs: wakeMacs, of: number) { keep(next) }
+    }
+
     private func look() {
         guard model.page == .home, let book, !book.devices.isEmpty, NSApp.isActive || model.online == nil else { return }
         core.probe(book.query) { [weak self] answer in
@@ -160,22 +174,32 @@ final class AdminController {
 
     private func connect(number: String, name: String) {
         guard session == nil, core.isUnlocked else { return goHome() }
+        forgetRestart()
         let number = DeviceNumber.digits(number)
         guard DeviceNumber.isComplete(number) else { return }
         let name = name.isEmpty ? book?.name(of: number) ?? "" : name
         lastCall = (number, name)
         model.callName = name.isEmpty ? DeviceNumber.shown(number) : name
         model.isWaiting = false
+        model.wakeNote = ""
         model.page = .calling
+        begin(number: number, name: name)
+    }
+
+    private func begin(number: String, name: String) {
         let session = AdminSession(core: core, number: number, name: name)
         self.session = session
         session.onStage = { [weak self] before, now in self?.follow(from: before, to: now) }
         session.onOver = { [weak self] ending in self?.finish(ending) }
+        session.assist.onWakeMacs = { [weak self] macs in self?.remember(wakeMacs: macs, of: number) }
         session.start()
     }
 
     private func follow(from before: AdminSession.Stage, to now: AdminSession.Stage) {
         model.isWaiting = now == .waiting
+        // Back again: from here on it is a call like any other.
+        if now == .waiting || now == .open { forgetRestart() }
+        if now == .waiting { model.page = .calling }
         guard now == .open, sessionWindow == nil, let session else { return }
         let window = SessionWindow(session: session, logSaver: logSaver)
         sessionWindow = window
@@ -184,8 +208,11 @@ final class AdminController {
     }
 
     private func finish(_ ending: AdminSession.Ending) {
+        if comeBack != nil, case .refused(let refusal) = ending, callAgain(after: refusal) { return }
+        forgetRestart()
         // First the other window: the program ends with its last one.
         switch ending {
+        case .restarting(let number): waitForRestart(number)
         case .person: goHome()
         case .otherPerson: model.page = .result(title: Texts.endedTitle, text: Texts.otherEndedText, canRepeat: true)
         case .lost: model.page = .result(title: Texts.endedTitle, text: Texts.lostText, canRepeat: true)
@@ -197,5 +224,52 @@ final class AdminController {
         sessionWindow?.close()
         sessionWindow = nil
         session = nil
+    }
+
+    // MARK: - After a restart
+
+    private func cancel() {
+        guard let session else {
+            forgetRestart()
+            return goHome()
+        }
+        session.end()
+    }
+
+    private func forgetRestart() {
+        nextCall?.cancel()
+        nextCall = nil
+        comeBack = nil
+    }
+
+    private func waitForRestart(_ number: String) {
+        comeBack = ComeBack(number: number, at: ProcessInfo.processInfo.systemUptime)
+        guard comeBack != nil else {
+            model.page = .result(title: Texts.endedTitle, text: Texts.lostText, canRepeat: true)
+            return
+        }
+        lastCall = (number, lastCall?.name ?? "")
+        model.isWaiting = false
+        model.page = .returning
+        callLater(ComeBack.firstPause)
+    }
+
+    /// False when it makes no sense any more, then the reason is shown.
+    private func callAgain(after refusal: Refusal) -> Bool {
+        guard let pause = comeBack?.pause(after: refusal, at: ProcessInfo.processInfo.systemUptime) else { return false }
+        session = nil
+        callLater(pause)
+        return true
+    }
+
+    private func callLater(_ pause: TimeInterval) {
+        let next = DispatchWorkItem { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.session == nil, let plan = self.comeBack else { return }
+                self.begin(number: plan.number, name: self.lastCall?.name ?? "")
+            }
+        }
+        nextCall = next
+        DispatchQueue.main.asyncAfter(deadline: .now() + pause, execute: next)
     }
 }

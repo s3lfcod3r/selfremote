@@ -78,7 +78,7 @@ public partial class MainWindow
         ManageAllDevicesLinkBtn.Visibility = devices.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         string signature = DateTime.Today.ToString("d", CultureInfo.InvariantCulture) + string.Concat(devices.Select(d =>
-            $"\n{d.Id}\t{d.Alias}\t{d.FormattedTarget}\t{d.LastConnectedMs}\t{_state.DeviceBook.GetPresence(d.Id).IsOnline()}"));
+            $"\n{d.Id}\t{d.Alias}\t{d.FormattedTarget}\t{d.LastConnectedMs}\t{_state.DeviceBook.GetPresence(d.Id).IsOnline()}\t{CanWake(d)}"));
         if (signature == _lastHomeDevicesSignature) return;
         _lastHomeDevicesSignature = signature;
 
@@ -104,6 +104,8 @@ public partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal };
         if (!online)
             right.Children.Add(CreateListNote(L10n.T("home.dev_offline"), new Thickness(0, 0, 14, 0)));
+        if (CanWake(device))
+            right.Children.Add(CreateWakeButton(device, new Thickness(16, 8, 16, 8), new Thickness(0, 0, 8, 0)));
         right.Children.Add(CreateRowButton(() => _state.ConnectDevice(device, autoOpenDesktop: true)));
         return CreateListRow("IconComputer", device.Alias, detail, right);
     }

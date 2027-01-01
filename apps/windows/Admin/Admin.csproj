@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SelfRemote-Admin</AssemblyName>
     <RootNamespace>SelfRemote</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Company>SelfCoder</Company>
     <Product>SelfRemote</Product>
     <Description>SelfRemote – Fernwartung &amp; Einzelfenster-Fernsteuerung (Windows Steuerung &amp; Host)</Description>

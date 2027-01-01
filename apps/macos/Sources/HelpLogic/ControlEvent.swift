@@ -32,6 +32,7 @@ public struct ControlEvent: Decodable, Sendable {
     public var rttMs: Int?
     public var audioEnabled: Bool?
     public var clipKind: Int?
+    public var assist: Assist?
 
     public static func decode(_ json: Data) -> ControlEvent? {
         let decoder = JSONDecoder()

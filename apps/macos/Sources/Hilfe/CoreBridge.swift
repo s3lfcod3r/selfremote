@@ -87,6 +87,17 @@ final class CoreBridge: @unchecked Sendable {
 
     func setControl(_ isAllowed: Bool) { use(()) { _ = selfremote_help_set_control($0, isAllowed) } }
 
+    /// The answer to the open question, or the wish to end a permission. False when there is no such question.
+    func setTool(_ tool: HelpStatus.Tool, _ isAllowed: Bool) -> Bool {
+        use(false) { selfremote_help_set_tool($0, tool.rawValue, isAllowed) == 0 }
+    }
+
+    @discardableResult
+    func sendAssist(_ assist: Assist) -> Bool {
+        guard let json = assist.json else { return false }
+        return use(false) { selfremote_send_assist_json($0, json) == 0 }
+    }
+
     func sendPicture(_ data: Data, isKey: Bool, isHevc: Bool, window: UInt32, timeUs: UInt64, width: UInt16, height: UInt16) {
         use(()) { runtime in
             data.withUnsafeBytes { bytes in

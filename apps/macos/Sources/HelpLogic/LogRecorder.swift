@@ -15,7 +15,7 @@ public enum LogEvent: Equatable, Sendable {
         case key, storage, connect, noAnswer = "no-answer", rateLimit = "rate-limit", decoder
     }
     /// What the other person has to allow first.
-    public enum Tool: String, Sendable { case files, terminal }
+    public enum Tool: String, Sendable { case files, terminal, info, restart, elevate }
     public enum ToolState: String, Sendable { case asked, on, off }
 
     case start
@@ -163,7 +163,7 @@ public final class LogRecorder: @unchecked Sendable {
         "SelfRemote-Protokoll-\(LogHeader.known(program))-\(Self.stamp(clock(), "yyyy-MM-dd-HHmm", zone)).txt"
     }
 
-    static func stamp(_ date: Date, _ pattern: String, _ zone: TimeZone) -> String { format(pattern, zone).string(from: date) }
+    public static func stamp(_ date: Date, _ pattern: String, _ zone: TimeZone) -> String { format(pattern, zone).string(from: date) }
 
     private static func format(_ pattern: String, _ zone: TimeZone) -> DateFormatter {
         let format = DateFormatter()

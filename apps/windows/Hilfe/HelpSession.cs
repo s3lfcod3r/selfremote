@@ -9,14 +9,14 @@ namespace SelfRemote.Hilfe;
 internal enum HelpPhase { Ready, Asking, Running, Over }
 
 /// What mouse and keyboard alone do not include. The numbers are those of the core.
-internal enum HelpTool { None, Files, Terminal }
+internal enum HelpTool { None, Files, Terminal, Info, Restart, Elevate }
 
 internal enum HelpNetwork { Connecting, Reachable, Offline, Refused }
 
 /// What the core reports, unpacked from one number.
 internal readonly record struct HelpStatus(
     HelpPhase Phase, bool Control, bool FilesOpen, bool TerminalOpen, bool Interrupted, HelpNetwork Network, uint RequestId,
-    bool FilesAllowed, bool TerminalAllowed, HelpTool Question)
+    bool FilesAllowed, bool TerminalAllowed, HelpTool Question, bool InfoAllowed)
 {
     public static HelpStatus Unpack(ulong bits) => new(
         (HelpPhase)(bits & 3),
@@ -28,7 +28,8 @@ internal readonly record struct HelpStatus(
         (uint)(bits >> 32),
         (bits & 64) != 0,
         (bits & 128) != 0,
-        (HelpTool)((bits >> 10) & 3));
+        (HelpTool)((bits >> 10) & 7),
+        (bits & (1 << 13)) != 0);
 }
 
 /// One number and at most one help session. The core refuses everything until <see cref="Answer"/>
@@ -58,12 +59,15 @@ internal sealed class HelpSession : IDisposable
     private bool _stopped;
 
     public VoiceCall Voice { get; }
+    public HelpAssist Assist { get; }
 
-    public HelpSession(Dispatcher ui)
+    /// `returnSecret` brings back the number from before a restart.
+    public HelpSession(Dispatcher ui, string? returnSecret = null)
     {
         _ui = ui;
-        _bridge = new SelfRemoteBridge();
+        _bridge = new SelfRemoteBridge(returnSecret: returnSecret);
         Voice = new VoiceCall(_bridge);
+        Assist = new HelpAssist(ui, _bridge, _capture, _input) { BeforeInputChanges = ReleaseHeldInput };
         WireCapture();
         WireInput();
         WireClipboard();
@@ -71,6 +75,7 @@ internal sealed class HelpSession : IDisposable
         _bridge.OnControlEvent = HandleControlEvent;
         if (_bridge.StartHost(AnyPort) == null)
         {
+            Assist.Dispose();
             _bridge.Dispose();
             throw new InvalidOperationException("The core did not start.");
         }
@@ -98,7 +103,13 @@ internal sealed class HelpSession : IDisposable
     }
 
     /// Answers the open question, or takes a permission back.
-    public void SetTool(HelpTool tool, bool allowed) => _bridge.HelpSetTool((byte)tool, allowed);
+    public void SetTool(HelpTool tool, bool allowed)
+    {
+        bool wasAsked = Status.Question == tool;
+        // Without the question there is nothing to allow: it may have been withdrawn a moment ago.
+        if (!_bridge.HelpSetTool((byte)tool, allowed) || (allowed && !wasAsked)) return;
+        Assist.Decided(tool, allowed, wasAsked);
+    }
 
     /// The core lets nothing through while a question is open, so a held key would stay down.
     public void OnQuestion() => ReleaseHeldInput();
@@ -112,6 +123,7 @@ internal sealed class HelpSession : IDisposable
         if (_stopped) return;
         _stopped = true;
         Voice.Dispose();
+        Assist.Dispose();
         _bridge.StopHost();
         StopStreams();
         _viewport.RestoreAll();
@@ -195,6 +207,7 @@ internal sealed class HelpSession : IDisposable
             _capture.ClientQuality = new();
             if (Status.Control) _clipboard.Start();
             SendAppList(includeInstalled: false);
+            Assist.SendHost();
             _capture.RequestAllKeyframes();
         }
         else if (message.Contains("disconnected", StringComparison.OrdinalIgnoreCase))
@@ -278,9 +291,12 @@ internal sealed class HelpSession : IDisposable
             case "file_drop":
                 OnUi(() => CollectFile(message));
                 break;
+            case "assist":
+                if (message.Assist is { } assist) OnUi(() => Assist.Handle(assist));
+                break;
             default:
                 RememberHeldInput(message);
-                _input.HandleControlEvent(message);
+                Inject(message);
                 break;
         }
     }
@@ -429,7 +445,11 @@ internal sealed class HelpSession : IDisposable
             _heldKeys.Clear();
             _heldButtons.Clear();
         }
-        foreach (var release in releases)
-            _input.HandleControlEvent(release);
+        foreach (var release in releases) Inject(release);
+    }
+
+    private void Inject(ControlEventMessage message)
+    {
+        if (!Assist.TryInject(message)) _input.HandleControlEvent(message);
     }
 }

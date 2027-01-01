@@ -27,10 +27,11 @@ final class HelpWindow {
 
         let content = WholeView(rootView: HelpContent(model: model) { [weak self] size in self?.fit(size) })
         content.sizingOptions = []
-        content.takesFirstClick = { model.screen.view != .asking }
+        content.takesFirstClick = { model.screen.view != .asking && model.screen.question == nil }
         window.contentView = content
         window.center()
         model.onViewChange = { [weak self] before, now in self?.enter(now, before: before) }
+        model.onQuestion = { [weak self] in self?.callAttention() }
     }
 
     func open() {

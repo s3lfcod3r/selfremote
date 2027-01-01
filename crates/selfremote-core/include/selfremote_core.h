@@ -543,12 +543,25 @@ uint8_t selfremote_help_set_server(const char *url, const char *root);
 /// Runtime of a help program: fresh number, nothing on disk, and no session without `selfremote_help_answer`.
 SelfRemoteRuntime *selfremote_help_runtime_create(void);
 
+/// For a restart: {"secret","number"}. Keep the secret protected and for one start only. Free the string.
+char *selfremote_help_prepare_return(void);
+/// Like `selfremote_help_runtime_create`, with the number from before the restart.
+SelfRemoteRuntime *selfremote_help_runtime_return(const char *secret);
+
+/// Chat, drawing, choice of a screen, restart, administrator rights and facts about the computer.
+/// JSON as in crates/selfremote-core/src/assist.rs, arrives as the event {"type":"assist","assist":{...}}.
+int32_t selfremote_send_assist_json(SelfRemoteRuntime *rt, const char *json);
+/// Wakes a computer in this network. 0 when the packet was sent, nobody answers it.
+int32_t selfremote_wake(const char *mac);
+
 /* Name of this device for the other side. Call it before the runtime is created. */
 void selfremote_help_set_device_name(const char *name);
 
 /// Bits 0-1: 0 ready, 1 asking, 2 running, 3 over. Bit 2: control allowed. Bit 3: files open.
 /// Bit 4: terminal open. Bit 6: files allowed. Bit 7: terminal allowed.
-/// Bits 10-11: open question, 1 files, 2 terminal. Bits 8-9: 0 connecting, 1 reachable, 2 offline, 3 refused. Bits 32-63: request id.
+/// Bits 8-9: 0 connecting, 1 reachable, 2 offline, 3 refused. Bits 10-12: open question, 1 files, 2 terminal,
+/// 3 facts about the computer, 4 restart, 5 administrator rights. Bit 13: facts allowed. Bit 14: administrator
+/// rights allowed. Bits 32-63: request id.
 uint64_t selfremote_help_status(SelfRemoteRuntime *rt);
 
 /// `answer`: 0 no, 1 view only, 2 view and control. Returns 0 when it reached the open request.

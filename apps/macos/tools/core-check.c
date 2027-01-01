@@ -5,7 +5,8 @@
 //   core-check <address> <root> <folder> <events>    stands in for a computer that is helped: writes down what the
 //                                           admin program sends and offers the folder and a command line. The test
 //                                           answers its questions with letters: f yes to files, F no, t and T for
-//                                           the command line, q ends.
+//                                           the command line, i/I facts, r/R restart, e/E administrator rights.
+//                                           x calls a restart off, c writes into the chat, q ends.
 #include "selfremote_core.h"
 #include <fcntl.h>
 #include <stdio.h>
@@ -22,6 +23,15 @@ static void ignore(void *context, const char *text) {
 
 static FILE *events;
 static volatile int has_copied;
+static volatile int is_asked_for_host;
+
+static const char *const HOST = "{\"kind\":\"host\",\"can_chat\":true,\"can_draw\":true,\"can_info\":true,\"can_restart\":true,"
+    "\"can_elevate\":true,\"is_elevated\":false,\"screen\":1,\"wake_macs\":[],\"screens\":["
+    "{\"id\":1,\"name\":\"First\",\"width\":1920,\"height\":1080,\"is_main\":true},"
+    "{\"id\":2,\"name\":\"Second\",\"width\":1280,\"height\":1024,\"is_main\":false}]}";
+static const char *const FACTS = "{\"kind\":\"answer\",\"what\":\"info\",\"outcome\":\"done\",\"facts\":{\"system\":\"Testsystem 1\","
+    "\"computer\":\"Testgeraet\",\"processor\":\"Testprozessor\",\"memory_bytes\":8589934592,\"memory_free_bytes\":4294967296,"
+    "\"disks\":[{\"name\":\"C:\",\"total_bytes\":1000000000,\"free_bytes\":500000000}],\"running_s\":7200}}";
 
 // One line for every event, as the core hands it over.
 static void write_down(void *context, const char *text) {
@@ -32,6 +42,7 @@ static void write_down(void *context, const char *text) {
     if (strstr(text, "\"type\":\"key\"") && strstr(text, "\"key_code\":8,") && strstr(text, "\"is_down\":true")) {
         has_copied = 1;
     }
+    if (strstr(text, "\"type\":\"assist\"") && strstr(text, "\"what\":\"host\"")) is_asked_for_host = 1;
 }
 
 static int stop(const char *problem) {
@@ -51,6 +62,22 @@ static void say_yes(SelfRemoteRuntime *runtime) {
     }
 }
 
+// A small letter says yes and does it, a big one says no.
+static void answer(SelfRemoteRuntime *runtime, char letter) {
+    static const struct { char letter; unsigned char tool; const char *what; } ALL[] = {{'i', 3, "info"}, {'r', 4, "restart"}, {'e', 5, "elevate"}};
+    for (size_t i = 0; i < sizeof ALL / sizeof ALL[0]; i++) {
+        int is_yes = letter == ALL[i].letter;
+        if (!is_yes && letter != ALL[i].letter - 'a' + 'A') continue;
+        // Without a question there is nothing to answer.
+        if (selfremote_help_set_tool(runtime, ALL[i].tool, is_yes) != 0) return;
+        char text[160];
+        // Nobody has this number, so the admin program keeps calling it.
+        snprintf(text, sizeof text, "{\"kind\":\"answer\",\"what\":\"%s\",\"outcome\":\"%s\"%s}", ALL[i].what, is_yes ? "done" : "denied",
+                 is_yes && letter == 'r' ? ",\"number\":\"100000002\"" : "");
+        selfremote_send_assist_json(runtime, is_yes && letter == 'i' ? FACTS : text);
+    }
+}
+
 static void obey(SelfRemoteRuntime *runtime) {
     fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
     for (;;) {
@@ -60,11 +87,18 @@ static void obey(SelfRemoteRuntime *runtime) {
             has_copied = 0;
             selfremote_send_clipboard_text(runtime, "from-core-check", "von dort \xc3\xa4\xc3\xb6\xc3\xbc");
         }
+        if (is_asked_for_host) {
+            is_asked_for_host = 0;
+            selfremote_send_assist_json(runtime, HOST);
+        }
         char letter = 0;
         ssize_t got = read(STDIN_FILENO, &letter, 1);
         if (got == 0 || letter == 'q') return;
         if (letter == 'f' || letter == 'F') selfremote_help_set_tool(runtime, 1, letter == 'f');
         if (letter == 't' || letter == 'T') selfremote_help_set_tool(runtime, 2, letter == 't');
+        answer(runtime, letter);
+        if (letter == 'c') selfremote_send_assist_json(runtime, "{\"kind\":\"text\",\"text\":\"chat from there\"}");
+        if (letter == 'x') selfremote_send_assist_json(runtime, "{\"kind\":\"answer\",\"what\":\"restart\",\"outcome\":\"failed\"}");
         usleep(PAUSE_US);
     }
 }

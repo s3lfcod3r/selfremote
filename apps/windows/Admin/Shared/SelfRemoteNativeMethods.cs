@@ -545,7 +545,7 @@ internal static unsafe class SelfRemoteNativeMethods
     );
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
-    internal static extern IntPtr selfremote_dxgi_capturer_create(out int outScreenW, out int outScreenH);
+    internal static extern IntPtr selfremote_dxgi_capturer_create_at(int left, int top, out int outScreenW, out int outScreenH);
 
     [DllImport(MediaDll, CallingConvention = CallingConvention.Cdecl)]
     internal static extern void selfremote_dxgi_capturer_destroy(IntPtr cap);

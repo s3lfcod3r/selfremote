@@ -13,7 +13,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SelfRemote-Hilfe</AssemblyName>
     <RootNamespace>SelfRemote.Hilfe</RootNamespace>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Company>SelfCoder</Company>
     <Product>SelfRemote Hilfe</Product>
     <!-- Windows shows this text in the task manager. -->
@@ -35,6 +35,8 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <!-- Starts less of .NET before SystemLibraries.Protect runs. -->
     <EventSourceSupport>false</EventSourceSupport>
+    <!-- An environment variable must not bring foreign code into the start with administrator rights. -->
+    <StartupHookSupport>false</StartupHookSupport>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
     <NativeDir Condition="'$(NativeDir)' == ''">$(MSBuildThisFileDirectory)..\..\..\build\help-native</NativeDir>
@@ -44,7 +46,7 @@
   <ItemGroup>
     <Compile Include="$(Main)Host\*.cs" Exclude="$(Main)Host\NotificationBadgeMonitor.cs" LinkBase="Host" />
     <Compile Include="$(Main)Shared\SelfRemoteBridge.cs;$(Main)Shared\SelfRemoteNativeMethods.cs;$(Main)Shared\SelfRemoteModels.cs" LinkBase="Shared" />
-    <Compile Include="$(Main)Shared\AppNames.cs;$(Main)Shared\ClipboardSyncManager.cs;$(Main)Shared\IconCompositor.cs;$(Main)Shared\KeyCodeMapper.cs;$(Main)Shared\SessionLog.cs" LinkBase="Shared" />
+    <Compile Include="$(Main)Shared\AppNames.cs;$(Main)Shared\Assist.cs;$(Main)Shared\ClipboardSyncManager.cs;$(Main)Shared\IconCompositor.cs;$(Main)Shared\KeyCodeMapper.cs;$(Main)Shared\SessionLog.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\PowerAssertion.cs;$(Main)Shared\ThemeManager.cs;$(Main)Shared\Win32Interop.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\Localization.cs;$(Main)Shared\L10n\*.cs" LinkBase="Shared" />
     <Page Include="$(Main)Views\PaletteDark.xaml" Link="Views\PaletteDark.xaml" />

@@ -8,6 +8,8 @@ use iced::widget::canvas::{Action, Event, Frame, Geometry, Image, Program};
 use iced::widget::image::FilterMethod;
 use iced::{window, Point, Rectangle, Renderer, Size, Theme};
 
+use super::assist::Act;
+use super::ink::Ink;
 use super::{Keyboard, Message, Shown};
 use crate::bridge::{Click, Mouse};
 use crate::logic::event::System;
@@ -18,8 +20,10 @@ use crate::session::Control;
 /// No more moves than a screen can show.
 const MOVE_PAUSE: Duration = Duration::from_millis(12);
 
-/// `control`: None while there is no line.
-pub struct Remote<'a> { pub shown: Option<&'a Shown>, pub control: Option<&'a Control>, pub system: System, pub cursor: &'a str, pub has_keyboard: bool }
+/// `control`: None while there is no line. `is_drawing`: mouse and keyboard do nothing over there.
+pub struct Remote<'a> {
+    pub shown: Option<&'a Shown>, pub control: Option<&'a Control>, pub system: System, pub cursor: &'a str, pub has_keyboard: bool, pub is_drawing: bool,
+}
 
 #[derive(Default)]
 pub struct State {
@@ -30,9 +34,28 @@ pub struct State {
     last_click: Option<mouse::Click>,
     last_move: Option<Instant>,
     next_move: Option<(f32, f32)>,
+    ink: Ink,
 }
 
 impl Remote<'_> {
+    fn draw_with_mouse(&self, state: &mut State, event: &Event, bounds: Rectangle, cursor: Cursor) -> Option<Action<Message>> {
+        let control = self.control?;
+        if !state.buttons.is_empty() || !state.pressed.is_empty() {
+            let at = cursor.position().and_then(|p| self.remote(bounds, p));
+            self.let_go(state, at);
+        }
+        state.next_move = None;
+        if let Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) = event {
+            if !self.has_keyboard { return None; }
+            let is_over = matches!(key, Key::Named(Named::Escape));
+            return Some(if is_over { Action::publish(Message::Assist(Act::Draw(false))).and_capture() } else { Action::capture() });
+        }
+        let at = cursor.position().map(|p| (p.x - bounds.x, p.y - bounds.y));
+        let place = self.place(bounds)?;
+        let is_inside = cursor.is_over(bounds) && at.is_some_and(|(x, y)| (place.x..=place.x + place.width).contains(&x) && (place.y..=place.y + place.height).contains(&y));
+        state.ink.update(event, at.and_then(|at| place.remote(at, (1.0, 1.0))), is_inside, control)
+    }
+
     fn place(&self, bounds: Rectangle) -> Option<Place> {
         let picture = self.shown?.picture;
         fit((bounds.width, bounds.height), (picture.0 as f32, picture.1 as f32))
@@ -145,6 +168,8 @@ impl Program<Message> for Remote<'_> {
         } else if !self.has_keyboard && !state.pressed.is_empty() {
             self.release_keys(state);
         }
+        if self.is_drawing { return self.draw_with_mouse(state, event, bounds, cursor); }
+        state.ink.finish(self.control);
         match event {
             Event::Mouse(event) => self.on_mouse(state, event, bounds, cursor),
             Event::Keyboard(event) => self.on_key(state, event),
@@ -161,17 +186,19 @@ impl Program<Message> for Remote<'_> {
         }
     }
 
-    fn draw(&self, _: &State, renderer: &Renderer, _: &Theme, bounds: Rectangle, _: Cursor) -> Vec<Geometry> {
+    fn draw(&self, state: &State, renderer: &Renderer, _: &Theme, bounds: Rectangle, _: Cursor) -> Vec<Geometry> {
         let (Some(shown), Some(place)) = (self.shown, self.place(bounds)) else { return Vec::new() };
         let mut frame = Frame::new(renderer, bounds.size());
         let area = Rectangle::new(Point::new(place.x, place.y), Size::new(place.width, place.height));
         // The picture already has the size of the window. Only while that changes it is stretched, and then speed counts.
         frame.draw_image(area, Image::new(shown.handle.clone()).filter_method(FilterMethod::Nearest).snap(true));
+        if self.is_drawing { state.ink.paint(&mut frame, place, place.width / shown.picture.0.max(1) as f32); }
         vec![frame.into_geometry()]
     }
 
     fn mouse_interaction(&self, state: &State, bounds: Rectangle, cursor: Cursor) -> Interaction {
         if self.control.is_none() || !(cursor.is_over(bounds) || !state.buttons.is_empty()) { return Interaction::default(); }
+        if self.is_drawing { return Interaction::Crosshair; }
         match self.cursor {
             "ibeam" => Interaction::Text,
             "pointing_hand" => Interaction::Pointer,

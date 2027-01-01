@@ -10,6 +10,7 @@ internal enum LogWord
     Start, Connecting, ServerReachable, ServerOffline, ServerRefused,
     Asked, AnsweredControl, AnsweredView, AnsweredNo, ControlOn, ControlOff,
     FilesAsked, FilesOn, FilesOff, TerminalAsked, TerminalOn, TerminalOff,
+    InfoAsked, InfoOn, RestartAsked, RightsAsked, RightsOn, RightsOff, CameBack,
     MicrophoneOn, MicrophoneOff, MicrophoneMissing, Interrupted, Resumed,
     WayHomeNetwork, WayDirect, WayServer, Budget, Congested, Picture, Connected, Disconnected, Ended
 }
@@ -18,7 +19,7 @@ internal enum LogWord
 internal enum LogProblem
 {
     Other, Core, Capture, CaptureLoop, Encoder, Overlap, SecureDesktop, ElevatedWindow, Sound, NoSoundDevice,
-    Input, Windows, Files, Clipboard, Crash
+    Input, Windows, Files, Clipboard, Rights, Restart, Crash
 }
 
 /// The log a person can save and send to whoever helps them. It lives in memory only, and nothing but fixed words

@@ -770,6 +770,7 @@ impl HostToolPolicy {
         let is_offered = match tool {
             Tool::Files => policy.allow_files && (!is_android || gate.app_has_files()),
             Tool::Terminal => policy.allow_terminal && !is_android,
+            Tool::Info | Tool::Restart | Tool::Elevate => true,
         };
         if is_offered { gate.use_tool(tool) } else { Ok(()) }
     }
@@ -2381,6 +2382,24 @@ fn fs_refusal(req_id: u64, reason: &str) -> Bytes {
     .unwrap_or_default()
 }
 
+/// Why the app does not get this request yet, as an answer for the other side.
+fn assist_refusal(gate: &ConsentGate, assist: &pb::Assist) -> Option<Bytes> {
+    use crate::assist::{Assist, Outcome};
+    let Some(pb::assist::Kind::Ask(what)) = assist.kind else { return None };
+    let what = crate::assist::what(what)?;
+    let outcome = match gate.use_tool(Tool::of(what)?).err()? {
+        crate::consent::AWAITING_CONSENT => Outcome::Waiting,
+        crate::consent::CONSENT_BUSY => Outcome::Busy,
+        crate::consent::NOT_OFFERED => Outcome::Unsupported,
+        _ => Outcome::Denied,
+    };
+    encode_control(&pb::ControlEnvelope {
+        seq: 0,
+        payload: Some(pb::control_envelope::Payload::Assist(Assist::answer(what, outcome).to_pb())),
+    })
+    .ok()
+}
+
 async fn control_changed(rx: &mut Option<tokio::sync::watch::Receiver<bool>>) {
     if let Some(rx) = rx {
         if rx.changed().await.is_ok() {
@@ -2473,6 +2492,12 @@ fn spawn_session_loops(
                     env.payload = env.payload.and_then(|p| gate.filter_inbound(p));
                     if env.payload.is_none() {
                         continue;
+                    }
+                    if let Some(pb::control_envelope::Payload::Assist(assist)) = &env.payload {
+                        if let Some(refusal) = assist_refusal(gate, assist) {
+                            let _ = reply_tx.send((refusal, false)).await;
+                            continue;
+                        }
                     }
                 }
                 match env.payload {
