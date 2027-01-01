@@ -48,3 +48,5 @@ protoc-bin-vendored = "3"
 admin-app = []
 # Build for the help program: it can be controlled but cannot control others.
 help = []
+# Only for the stand-in of the session test: a Mac offers a command line. Never part of a program.
+test-terminal = []

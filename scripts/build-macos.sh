@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.4.1"
+VERSION="1.5.0"
 OUT="$ROOT/build/macos"
 MAC="$ROOT/apps/macos"
 PLACE="Contents/Resources/en.lproj/locversion.plist"
@@ -156,8 +156,12 @@ build_tools() {
   say "Tools for the tests"
   local tools="$OUT/test" copy="$ROOT/build/preview" kind folder preview
   rm -rf "$tools" "$copy"; mkdir -p "$tools/preview" "$copy"
+  # Its own core, because no program for the Mac offers a command line.
+  SELFREMOTE_ANY_SERVER=1 cargo rustc --locked --manifest-path "$ROOT/Cargo.toml" -p selfremote-core \
+    --release --lib --crate-type staticlib --target aarch64-apple-darwin --features help,test-terminal
+  cp "$CARGO_OUT/aarch64-apple-darwin/release/libselfremote_core.a" "$OUT/core/libselfremote_stand_in.a"
   clang -arch arm64 -mmacosx-version-min=14.0 -I "$ROOT/crates/selfremote-core/include" "$MAC/tools/core-check.c" \
-    -L "$OUT/core" -lselfremote_core -liconv -framework Security -framework SystemConfiguration \
+    -L "$OUT/core" -lselfremote_stand_in -liconv -framework Security -framework SystemConfiguration \
     -framework CoreFoundation -framework IOKit -framework AppKit -o "$tools/core-check"
   swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 "$MAC/tools/session/desk.swift" -o "$tools/desk"
 

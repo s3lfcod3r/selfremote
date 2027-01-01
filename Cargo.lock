@@ -3783,7 +3783,7 @@ checksum = "5b55fb86dfd3a2f5f76ea78310a88f96c4ea21a3031f8d212443d56123fd0521"
 
 [[package]]
 name = "selfremote-cli"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "hex",
  "iroh",
@@ -3796,7 +3796,7 @@ dependencies = [
 
 [[package]]
 name = "selfremote-core"
-version = "1.4.2"
+version = "1.5.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",

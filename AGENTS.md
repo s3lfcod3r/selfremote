@@ -60,4 +60,4 @@ Zwei Tests des Kerns hängen vom Netz des Rechners ab und schlagen unter Windows
   Keine weiteren Workflows. Auf GitHub liegen Quellcode und fertiges Image.
 - Hauptschlüssel, Zertifikate, Keystores und Passwörter gehören nie ins Repository.
 - `LICENSE` nennt den Urheber von OpenUU. Diese Zeile muss bleiben.
-- Jede Änderung: neue Version mit `set-version.mjs` und ein Eintrag oben in `CHANGELOG.md` (🇬🇧 und 🇩🇪).
+- Jede Änderung: neue Version mit `set-version.mjs` (eine Nummer für Server und alle Programme, auch ohne Änderung) und ein Eintrag oben in `CHANGELOG.md` (🇬🇧 und 🇩🇪).

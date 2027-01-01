@@ -11,6 +11,8 @@ public enum LineNews: Equatable, Sendable {
     case connected(name: String)
     case failed(Refusal)
     case lost
+    /// The other person has ended the session. The core says it right before the line is lost.
+    case ended
 
     private static let connectedMark = "connected to host:"
     private static let failedMark = "connect failed:"
@@ -25,6 +27,8 @@ public enum LineNews: Equatable, Sendable {
             self = .failed(Self.refusal(status))
         } else if status == "disconnected from host" {
             self = .lost
+        } else if status == "session ended by host" {
+            self = .ended
         } else if status == "awaiting consent" {
             self = .waiting
         } else {

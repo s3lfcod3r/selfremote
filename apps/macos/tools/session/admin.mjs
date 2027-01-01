@@ -280,6 +280,20 @@ async function controlStandIn() {
   return number;
 }
 
+/** The other person says goodbye: nobody is called again, and the program says what happened. */
+async function endedOverThere() {
+  const known = new Set(server.numbers());
+  const host = start(join(tools, "core-check"), [server.address, server.root, join(folder, "shared"), join(folder, "goodbye.log")], "core-check", "pipe");
+  const number = await until("the second stand-in at the server", () => server.numbers().find((one) => !known.has(one)), 45_000);
+  await call(number);
+  if (!(await sessionOpens("goodbye"))) return number;
+  host.stdin.write("q");
+  check("ended over there: the program says so at once", await maybe(() => admin.says("The other person has ended the session."), 8000));
+  check("ended over there: it does not call again", !admin.says("Connection interrupted"));
+  admin.photograph("ended-over-there");
+  return number;
+}
+
 const written = () => events().filter((event) => event.type === "text_commit").map((event) => event.text).join("");
 const strokes = (code) => events().filter((event) => event.type === "key" && event.key_code === code);
 
@@ -379,10 +393,16 @@ async function terminal(host, shared) {
   await admin.pressUntil("Command line", asking);
   check("command line: the window waits for the other person", asking());
   host.stdin.write("t");
-  // The stand-in runs on a Mac, and a Mac offers no command line to others.
-  check("command line: the window says that there is none over there", await maybe(() => !asking() && admin.says("The command line is not allowed there."), 10_000));
-  admin.photograph("terminal-refused");
-  notTested("a command over there", "needs a computer with Windows or Linux on the other side");
+  await maybe(() => !asking() && !admin.says("Loading"), 10_000);
+  await pause(1500);
+  // The answer is not in the words that are typed.
+  desk("type", `echo sr$((40+2))ok | tee ${join(shared, "made.txt")}`);
+  desk("return");
+  check("command line: a command runs over there", await maybe(() => existsSync(join(shared, "made.txt")) && readFileSync(join(shared, "made.txt"), "utf8").trim() === "sr42ok", 8000));
+  check("command line: its answer is shown", await maybe(() => admin.says("sr42ok"), 5000));
+  admin.photograph("terminal-open");
+  host.stdin.write("T");
+  check("command line: taken back, it closes at once", await maybe(() => admin.says("The command line has ended."), 8000));
 }
 
 /* ---------- the log ---------- */
@@ -411,7 +431,7 @@ async function saveLog(numbers, deviceKey) {
   const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
   check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
   const missing = ["start", "connecting", "asked", "connected", "way ", "picture fps=", "control off", "control on", "files asked", "files on",
-    "files off", "terminal asked", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
+    "files off", "terminal asked", "terminal on", "terminal off", "interrupted", "ended by=person", "problem connect", "problem no-answer"]
     .filter((word) => !body.includes(` ${word}`));
   check("log: tells what happened", !missing.length, missing.join(", "));
   const secrets = { "server address": new URL(server.address).host, "server name": "127.0.0.1", "server key": server.root, "device key": deviceKey,
@@ -443,8 +463,9 @@ async function all() {
   const number = await refusals();
   await controlHelp(number);
   const second = await controlStandIn();
-  check("it still has no number at the server", server.numbers().length <= 3, `${server.numbers().length} numbers`);
-  await saveLog([number, second], deviceKey);
+  const third = await endedOverThere();
+  check("it still has no number at the server", server.numbers().length <= 4, `${server.numbers().length} numbers`);
+  await saveLog([number, second, third], deviceKey);
 }
 
 let isOurs = false;

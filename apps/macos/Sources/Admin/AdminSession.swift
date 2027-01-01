@@ -8,7 +8,7 @@ import SelfLook
 @MainActor
 final class AdminSession: ObservableObject {
     enum Stage: Equatable { case dialing, waiting, open, resuming, over }
-    enum Ending: Equatable { case person, lost, refused(Refusal) }
+    enum Ending: Equatable { case person, otherPerson, lost, refused(Refusal) }
 
     struct Numbers: Equatable {
         var seconds = 0
@@ -151,6 +151,7 @@ final class AdminSession: ObservableObject {
         case .connected(let name): connected(name)
         case .failed(let refusal): failed(refusal)
         case .lost: if stage == .open { interrupted() }
+        case .ended: if stage == .open { end(.otherPerson) }
         }
     }
 

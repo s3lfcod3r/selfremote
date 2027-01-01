@@ -104,6 +104,7 @@ enum Texts {
     }
     static let tryAgain = pick("Noch einmal versuchen", "Try again")
     static let endedTitle = pick("Sitzung beendet", "Session ended")
+    static let otherEndedText = pick("Die andere Person hat die Sitzung beendet.", "The other person has ended the session.")
     static let lostText = pick("Die andere Person hat die Sitzung beendet, oder die Verbindung ist abgerissen.",
                                "The other person has ended the session, or the connection was lost.")
 
