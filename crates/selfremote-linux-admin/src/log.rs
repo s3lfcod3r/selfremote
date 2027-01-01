@@ -41,6 +41,8 @@ pub enum Event<'a> {
     Tool(Tool, ToolState),
     Interrupted,
     Resumed,
+    /// The other computer restarts and is called again.
+    Returning,
     Problem(Problem, i32),
     Crash { file: &'a str, line: u32 },
     Ended { by_person: bool },
@@ -51,8 +53,9 @@ pub fn known(word: &str, words: &[&'static str]) -> &'static str {
     words.iter().find(|w| **w == word).copied().unwrap_or("other")
 }
 
-const PARTS: [&str; 18] = [
-    "block", "bridge", "comfort", "desk", "files", "log", "main", "save", "session", "sound", "store", "terminal", "video", "ui/mod", "ui/home", "ui/live", "ui/console", "ui/screen",
+const PARTS: [&str; 23] = [
+    "block", "bridge", "comfort", "desk", "files", "log", "main", "save", "session", "session/assist", "sound", "store", "terminal", "video",
+    "ui/mod", "ui/home", "ui/live", "ui/console", "ui/screen", "ui/assist", "ui/chat", "ui/facts", "ui/ink",
 ];
 
 /// The part of the program a crash happened in.
@@ -80,6 +83,7 @@ impl Display for Event<'_> {
                 match state { ToolState::Asked => "asked", ToolState::On => "on", ToolState::Off => "off" }),
             Self::Interrupted => f.write_str("interrupted"),
             Self::Resumed => f.write_str("resumed"),
+            Self::Returning => f.write_str("returning"),
             Self::Problem(kind, code) => write!(f, "problem {} code={}", match kind {
                 Problem::NoServer => "no-server", Problem::Core => "core", Problem::Key => "key", Problem::Storage => "storage", Problem::Connect => "connect",
                 Problem::NoAnswer => "no-answer", Problem::RateLimit => "rate-limit", Problem::Decoder => "decoder", Problem::Sound => "sound",

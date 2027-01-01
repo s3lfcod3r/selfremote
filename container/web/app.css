@@ -155,3 +155,29 @@ a.btn{color:inherit;text-decoration:none}a.btn.pri{color:#05110d}
 .aufklapp{position:absolute;z-index:2;pointer-events:none;box-shadow:0 6px 18px rgb(0 0 0 / .45)}
 .fenster{width:320px}.menu.fenster .row{min-width:0;gap:10px;padding:6px 0}.menu.fenster img,.menu.fenster svg{flex:none}.fenster .lang{overflow-wrap:anywhere}.fenster .hinweis{margin:8px 10px;font-size:13px}
 .abgeloest{margin:0;height:100vh;container-type:inline-size}.abgeloest .ses{height:100vh}
+/* Zeichnen, Chat, PC-Infos und das Menue fuer Seltenes */
+.ses .eng{display:none}
+.menu button[aria-pressed=true]{color:var(--txt-teal);font-weight:650}.menu button:disabled{opacity:.6;cursor:default}
+.menu small.zeile{display:block;font-weight:400}.schirme{width:300px}.schirme button{padding:7px 10px}.t[data-h=more] svg{stroke-width:3.2}
+.t.neu{position:relative}.t.neu::after{content:"";position:absolute;top:6px;left:24px;width:9px;height:9px;border-radius:50%;background:var(--self-yellow);box-shadow:0 0 0 2px var(--self-bg-1)}
+.malen{position:absolute;inset:0;width:100%;height:100%;z-index:3;cursor:crosshair;touch-action:none;outline:0}
+.malleiste{position:absolute;z-index:4;top:10px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;width:max-content;max-width:calc(100% - 20px);padding:7px 8px 7px 16px;background:var(--self-bg-3);border:1px solid var(--self-teal);border-radius:10px;box-shadow:var(--shadow);font-size:14px}
+.malleiste .btn{min-height:36px;padding:0 14px}
+.meldung{position:absolute;z-index:7;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(520px,calc(100% - 20px));padding:10px 16px;background:var(--self-bg-3);border:1px solid var(--self-teal);border-radius:8px;box-shadow:var(--shadow);font-size:14px;text-align:center;pointer-events:none}
+.infos{padding:10px 16px 14px;width:330px;max-width:calc(100% - 24px)}.infos .ibtn{width:42px;padding:0;display:grid}.infos .ibtn:hover,.chat .ibtn:hover{color:var(--self-text)}
+.infos dl{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:6px 0 0;font-size:14px}.infos dt{color:var(--self-text-2)}.infos dd{margin:0;overflow-wrap:anywhere}
+.chat{flex:none;width:320px;display:flex;flex-direction:column;min-height:0;background:var(--self-bg-1);border-left:1px solid var(--self-line)}
+.chat .kopf{padding:4px 6px 4px 14px;border-bottom:1px solid var(--self-line)}
+.verlauf{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 14px;display:flex;flex-direction:column;gap:10px;font-size:14px}
+.satz{max-width:88%;align-self:flex-start}.satz small{font-size:12px}.satz p{padding:8px 12px;border-radius:4px 10px 10px 10px;background:var(--self-bg-3);white-space:pre-wrap;overflow-wrap:anywhere}
+.satz.ich{align-self:flex-end}.satz.ich small{display:block;text-align:right}.satz.ich p{background:var(--wash);border-radius:10px 4px 10px 10px}
+.chat form{padding:10px;border-top:1px solid var(--self-line)}.chat textarea{height:58px;padding:8px 12px;resize:none;font:inherit;font-size:16px;line-height:1.35}.chat form .btn{flex:none;width:46px;min-height:58px;padding:0}
+@container (max-width:1420px){.ses .knapp span{display:none}}
+@container (max-width:1300px){.ses .breit span{display:none}}
+@container (max-width:620px){
+ .ses .breit{display:none}.menu .eng{display:flex}.chat .inrow{flex-wrap:nowrap}.chat form .btn{flex:none}
+ .wait .grow{flex:1 1 200px}.wait .btn{flex:1 0 auto}
+ .ses .tools .t{flex:0 1 44px;min-width:36px;padding:0}
+ .malleiste span{display:none}.malleiste{padding:7px}
+ .chat{position:absolute;z-index:5;inset:auto 0 0;width:auto;height:min(70%,440px);border:0;border-top:1px solid var(--self-teal);box-shadow:var(--shadow)}
+}

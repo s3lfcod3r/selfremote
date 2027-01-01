@@ -21,6 +21,10 @@ internal static class Pictures
         ("4-laeuft", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75))),
         ("5-laeuft-alles", new HelpScreen(HelpView.Running, "", true, true, true, TimeSpan.FromSeconds(754))),
         ("5b-unterbrochen", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75), true)),
+        ("5c-rechte-chat", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75), Rights: RightsState.On, HasUnread: true)),
+        ("5d-frage-rechte", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75), Question: HelpTool.Elevate)),
+        ("5e-frage-neustart", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75), Question: HelpTool.Restart)),
+        ("5f-frage-infos", new HelpScreen(HelpView.Running, "", true, false, false, TimeSpan.FromSeconds(75), Question: HelpTool.Info)),
         ("6-beendet", new HelpScreen(HelpView.Ended)),
         ("7-abgelehnt", new HelpScreen(HelpView.Declined)),
         ("8-offline", new HelpScreen(HelpView.Offline)),
@@ -35,7 +39,6 @@ internal static class Pictures
         {
             ThemeManager.SetSelection(theme);
             var window = new HelpWindow();
-            window.Show();
             foreach (var (name, screen) in Screens)
             {
                 window.Render(screen);
@@ -50,7 +53,6 @@ internal static class Pictures
             window.Close();
 
             var named = new HelpWindow("remote.example.net");
-            named.Show();
             foreach (var (name, screen) in Screens.Where(s => s.Name is "2-bereit" or "3-fragt"))
             {
                 named.Render(screen);
@@ -58,13 +60,24 @@ internal static class Pictures
                 Save(named, Path.Combine(folder, $"{ThemeManager.ToCode(theme)}-{name}-server.png"));
             }
             named.Close();
+
+            var chat = new ChatWindow();
+            chat.Add("Klick bitte oben rechts auf das Zahnrad.", isOwn: false);
+            chat.Add("Ich sehe da nur ein Schloss. Ist das richtig, oder muss ich vorher noch etwas anderes öffnen?", isOwn: true);
+            chat.Add("Ja, das Schloss.", isOwn: false);
+            Save(chat, Path.Combine(folder, $"{ThemeManager.ToCode(theme)}-chat.png"));
+            chat.Close();
         }
         return 0;
     }
 
     private static void Save(Window window, string path)
     {
+        // Nothing is opened on the screen for this.
         var content = (FrameworkElement)window.Content;
+        content.Measure(new System.Windows.Size(window.Width, double.IsNaN(window.Height) ? double.PositiveInfinity : window.Height));
+        content.Arrange(new Rect(0, 0, window.Width, double.IsNaN(window.Height) ? content.DesiredSize.Height : window.Height));
+        content.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)(content.ActualWidth * Scale), (int)(content.ActualHeight * Scale),
             96 * Scale, 96 * Scale, PixelFormats.Pbgra32);
         bitmap.Render(content);

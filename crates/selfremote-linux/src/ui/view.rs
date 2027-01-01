@@ -4,6 +4,7 @@ use iced::widget::text::LineHeight;
 use iced::widget::{button, column, container, image, mouse_area, rich_text, row, scrollable, sensor, space, span, stack, text, toggler, tooltip, MouseArea};
 use iced::{mouse, Center, Color, Element, Fill, Padding, Pixels, Shrink};
 
+use super::chat;
 use super::icons::{self, icon};
 use super::style::{button_style, frame_style, switch_style, Look, Palette, MONO, MONO_MEDIUM, SEMIBOLD, WORDMARK};
 use super::{App, Message, View, FULL_WIDTH, SMALL_WIDTH};
@@ -189,6 +190,7 @@ fn question(app: &App, tool: Tool) -> Part<'_> {
     let (name, content) = match tool {
         Tool::Files => (texts::ask_files(), texts::ask_files_text()),
         Tool::Terminal => (texts::ask_terminal(), texts::ask_terminal_text()),
+        Tool::Info => (texts::ask_info(), texts::ask_info_text()),
     };
     column![
         space().height(4), text(name).size(19).font(SEMIBOLD), space().height(6),
@@ -232,7 +234,13 @@ fn switches(app: &App) -> Part<'_> {
     if app.status.terminal_allowed {
         all = all.push(permission(app, icons::TERMINAL, if app.status.terminal_open { texts::terminal_open() } else { texts::terminal_allowed() }, Tool::Terminal));
     }
-    all.push(log_part(app)).into()
+    if app.status.info_allowed {
+        all = all.push(permission(app, icons::INFO, texts::info_allowed(), Tool::Info));
+    }
+    if app.talk.is_open {
+        return all.push(chat::panel(app)).push(log_part(app)).into();
+    }
+    all.push(container(chat::button(app)).center_x(Fill)).push(log_part(app)).into()
 }
 
 /// Works without a session and without a server.
@@ -275,6 +283,7 @@ fn small_bar(app: &App) -> Part<'_> {
     let signs = [
         (app.status.files_allowed, icons::FILE, p.text, texts::files_allowed()),
         (app.status.terminal_allowed, icons::TERMINAL, p.text, texts::terminal_allowed()),
+        (app.status.info_allowed, icons::INFO, p.text, texts::info_allowed()),
         (app.voice == VoiceState::On, icons::MIC, p.accent_text, texts::microphone_on()),
     ];
     for (_, drawing, color, note) in signs.into_iter().filter(|s| s.0) {
@@ -298,7 +307,7 @@ fn pressable<'a>(app: &App, content: impl Into<Part<'a>>, look: Look, message: M
     pressable_maybe(app, content, look, message, true)
 }
 
-fn pressable_maybe<'a>(app: &App, content: impl Into<Part<'a>>, look: Look, message: Message, is_active: bool) -> button::Button<'a, Message> {
+pub fn pressable_maybe<'a>(app: &App, content: impl Into<Part<'a>>, look: Look, message: Message, is_active: bool) -> button::Button<'a, Message> {
     let (p, has_focus) = (app.palette(), app.focus.as_ref() == Some(&message));
     button(content.into()).on_press_maybe(is_active.then_some(message)).style(move |_, status| button_style(p, look, has_focus, status))
 }

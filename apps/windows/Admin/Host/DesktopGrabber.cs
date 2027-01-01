@@ -8,7 +8,7 @@ namespace SelfRemote.Host;
 /// already being fetched while the last one is encoded, so the slower of the two steps sets the pace
 /// and not their sum. Below that a picture is only fetched when it is asked for, so it is never old.
 /// </summary>
-internal sealed unsafe class DesktopGrabber : IDisposable
+internal sealed unsafe class DesktopGrabber : IDesktopSource
 {
     private const int MinIntervalMs = 15;
     private const int PictureWaitMs = 16;
@@ -22,6 +22,7 @@ internal sealed unsafe class DesktopGrabber : IDisposable
     private readonly ManualResetEventSlim _answered = new(false);
     private readonly ManualResetEventSlim _created = new(false);
     private readonly Thread _thread;
+    private readonly ScreenArea _screen;
     private volatile bool _stopped;
 
     // Below: only with the lock.
@@ -36,17 +37,14 @@ internal sealed unsafe class DesktopGrabber : IDisposable
     public int ScreenWidth { get; private set; }
     public int ScreenHeight { get; private set; }
 
-    public DesktopGrabber()
+    public DesktopGrabber(ScreenArea screen)
     {
+        _screen = screen;
         _thread = new Thread(Run) { IsBackground = true, Name = "SelfRemote screen" };
         _thread.Start();
         _created.Wait();
     }
 
-    /// <summary>
-    /// 1 with a new picture, which then is in <paramref name="buffer"/>; the old buffer is used for the
-    /// next ones. 0 when nothing changed, below 0 an error of the capturer.
-    /// </summary>
     public int Take(ref byte[] buffer, int width, int height, bool isAhead)
     {
         bool mustWait;
@@ -76,7 +74,6 @@ internal sealed unsafe class DesktopGrabber : IDisposable
         }
     }
 
-    /// <summary>True when the next picture is already there.</summary>
     public bool HasNext { get { lock (_lock) return HasFitting(); } }
 
     private bool HasFitting() => _hasReady && _readyWidth == _width && _readyHeight == _height;
@@ -86,7 +83,7 @@ internal sealed unsafe class DesktopGrabber : IDisposable
         IntPtr capturer = IntPtr.Zero;
         try
         {
-            capturer = SelfRemoteNativeMethods.selfremote_dxgi_capturer_create(out int screenWidth, out int screenHeight);
+            capturer = SelfRemoteNativeMethods.selfremote_dxgi_capturer_create_at(_screen.Left, _screen.Top, out int screenWidth, out int screenHeight);
             (ScreenWidth, ScreenHeight) = (screenWidth, screenHeight);
             _created.Set();
             byte[] work = [];

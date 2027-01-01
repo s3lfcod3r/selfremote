@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows;
 using SelfRemote.Shared;
@@ -14,7 +15,15 @@ public static class Program
 
     [STAThread]
     public static int Main(string[] args)
+        => Rights.RightsSetup.IsMeant(args) ? Rights.RightsSetup.Run(args) : RunWindow(args);
+
+    /// Apart from Main, so that nothing of the window is touched on the way to administrator rights.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunWindow(string[] args)
     {
+#if PICTURES
+        if (args.Length == 2 && args[0] == "--probe") return Probe.Run(args[1]);
+#endif
         using var instance = new Mutex(initiallyOwned: true, InstanceName, out bool first);
         if (!first)
         {
@@ -51,13 +60,18 @@ public static class Program
 #else
             var window = new HelpWindow();
 #endif
-            using var controller = new HelpController(window);
+            // Whatever a restart left behind is used now or never.
+            string? returnSecret = HelpReturn.Take();
+            if (!args.Contains(HelpReturn.StartWord)) returnSecret = null;
+            using var controller = new HelpController(window, returnSecret);
+            app.SessionEnding += (_, _) => HelpReturn.IsEnding = true;
             LogFile.CutOff = controller.CutOff;
             window.Loaded += (_, _) => controller.Start();
             return app.Run(window);
         }
         finally
         {
+            if (!HelpReturn.IsEnding) HelpReturn.Forget();
             WorkFolder.Delete();
         }
     }

@@ -1,4 +1,5 @@
 import Foundation
+import HelpLogic
 
 public struct RemotePlace: Decodable, Equatable, Sendable {
     public var label: String
@@ -72,6 +73,7 @@ public struct AdminEvent: Decodable, Sendable {
 
     public var termId: UInt32?
     public var dataB64: String?
+    public var assist: Assist?
 
     public static func decode(_ json: Data) -> AdminEvent? {
         let decoder = JSONDecoder()

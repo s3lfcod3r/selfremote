@@ -61,6 +61,9 @@
                    RenderOptions.BitmapScalingMode="HighQuality"
                    IsHitTestVisible="False" />
 
+            <!-- Lines drawn on this side, until they show up in the picture -->
+            <Canvas x:Name="DrawLayer" ClipToBounds="True" IsHitTestVisible="False" />
+
             <!-- Placeholder shown briefly before first keyframe arrives -->
             <StackPanel x:Name="ConnectingPlaceholder"
                         VerticalAlignment="Center"
@@ -121,6 +124,16 @@
                                    FontWeight="SemiBold"
                                    TextAlignment="Center"
                                    TextWrapping="Wrap" />
+                        <Button x:Name="ReturnCancelBtn"
+                                Content="{DynamicResource L_btn_cancel}"
+                                Click="ReturnCancelBtn_Click"
+                                Focusable="False"
+                                HorizontalAlignment="Center"
+                                Padding="16,6"
+                                Margin="0,14,0,0"
+                                FontSize="12"
+                                Visibility="Collapsed"
+                                Style="{StaticResource DarkCapsuleButtonStyle}" />
                     </StackPanel>
                 </Border>
             </Border>
@@ -191,23 +204,25 @@
                            TextTrimming="CharacterEllipsis"
                            IsHitTestVisible="False" />
 
-                <Button x:Name="DockToggleBtn"
-                        Grid.Column="2"
-                        Click="DockToggleBtn_Click"
-                        ToolTip="{DynamicResource L_proxy_dock_bar_above_tip}"
-                        Padding="6,3"
-                        Margin="0,0,4,0"
-                        Style="{StaticResource DarkCapsuleButtonStyle}">
-                    <Path Data="M 1,6.5 L 5,2.5 L 9,6.5 M 1,10.5 L 5,6.5 L 9,10.5"
-                          Stroke="#CBD5E1"
-                          StrokeThickness="1.6"
-                          StrokeStartLineCap="Round"
-                          StrokeEndLineCap="Round"
-                          StrokeLineJoin="Round"
-                          Width="10"
-                          Height="11"
-                          Stretch="Uniform" />
-                </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <StackPanel x:Name="AssistHost" />
+                    <Button x:Name="DockToggleBtn"
+                            Click="DockToggleBtn_Click"
+                            ToolTip="{DynamicResource L_proxy_dock_bar_above_tip}"
+                            Padding="6,3"
+                            Margin="0,0,4,0"
+                            Style="{StaticResource DarkCapsuleButtonStyle}">
+                        <Path Data="M 1,6.5 L 5,2.5 L 9,6.5 M 1,10.5 L 5,6.5 L 9,10.5"
+                              Stroke="#CBD5E1"
+                              StrokeThickness="1.6"
+                              StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round"
+                              StrokeLineJoin="Round"
+                              Width="10"
+                              Height="11"
+                              Stretch="Uniform" />
+                    </Button>
+                </StackPanel>
 
                 <Button x:Name="QualityBtn"
                         Grid.Column="3"
@@ -273,6 +288,26 @@
                        FontSize="11"
                        Foreground="#73FA9E"
                        LineHeight="15" />
+        </Border>
+
+        <!-- Answers of the other side and short hints -->
+        <Border x:Name="AssistNotice"
+                VerticalAlignment="Bottom"
+                HorizontalAlignment="Center"
+                Margin="16,0,16,18"
+                MaxWidth="480"
+                Padding="14,8"
+                CornerRadius="10"
+                Background="#E618181B"
+                BorderBrush="#8033A78C"
+                BorderThickness="1"
+                Visibility="Collapsed"
+                IsHitTestVisible="False">
+            <TextBlock x:Name="AssistNoticeText"
+                       Foreground="#F4F4F5"
+                       FontSize="12.5"
+                       TextAlignment="Center"
+                       TextWrapping="Wrap" />
         </Border>
 
         <!-- Drag-and-Drop File Zone Overlay -->

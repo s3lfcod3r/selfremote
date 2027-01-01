@@ -24,6 +24,8 @@ final class InputInjector: @unchecked Sendable {
     private var lastPoint: CGPoint?
     private var lastDown = 0.0
     private var scroll = ScrollSteps()
+    /// The screen the other side sees. Nil as long as nothing is recorded, then it is the main one.
+    private var display: CGDirectDisplayID?
 
     init(isAllowed: @escaping @Sendable () -> Bool, onPointer: @escaping @Sendable () -> Void) {
         self.isAllowed = isAllowed
@@ -49,19 +51,30 @@ final class InputInjector: @unchecked Sendable {
 
     /// Once input is refused, the "key up" of the other side is refused as well.
     func releaseAll() {
+        queue.async { [self] in letGo() }
+    }
+
+    private func letGo() {
+        for (_, stroke) in heldKeys { post(stroke, isDown: false, isRepeat: false) }
+        heldKeys.removeAll()
+        for (button, point) in heldButtons { click(button, at: point, isDown: false, count: 1, flags: []) }
+        heldButtons.removeAll()
+        press([])
+    }
+
+    /// Nothing stays pressed on the screen that was shown before.
+    func use(display next: CGDirectDisplayID) {
         queue.async { [self] in
-            for (_, stroke) in heldKeys { post(stroke, isDown: false, isRepeat: false) }
-            heldKeys.removeAll()
-            for (button, point) in heldButtons { click(button, at: point, isDown: false, count: 1, flags: []) }
-            heldButtons.removeAll()
-            press([])
+            guard next != display else { return }
+            letGo()
+            display = next
         }
     }
 
     // MARK: - Mouse
 
     private func mouse(_ event: ControlEvent) {
-        guard let point = Self.place(event) else { return }
+        guard let point = place(event) else { return }
         onPointer()
         let button = event.button ?? 0
         let flags = Self.flags(KeyMapping.Modifiers(rawValue: (event.modifiers ?? 0) & 15), isClick: true)
@@ -114,7 +127,7 @@ final class InputInjector: @unchecked Sendable {
     }
 
     private func wheel(_ event: ControlEvent) {
-        guard let point = Self.place(event) else { return }
+        guard let point = place(event) else { return }
         let isContinuous = event.isContinuous ?? true
         let steps = scroll.take(deltaX: event.deltaX ?? 0, deltaY: event.deltaY ?? 0, isContinuous: isContinuous)
         guard steps.x != 0 || steps.y != 0 else { return }
@@ -125,12 +138,10 @@ final class InputInjector: @unchecked Sendable {
         turn.post(tap: .cghidEventTap)
     }
 
-    /// Points of the main screen. Nothing outside of it can be reached.
-    private static func place(_ event: ControlEvent) -> CGPoint? {
-        guard let x = event.x, let y = event.y, x.isFinite, y.isFinite else { return nil }
-        let screen = CGDisplayBounds(CGMainDisplayID())
-        let inside = CGPoint(x: min(max(0, CGFloat(x)), screen.width - 1), y: min(max(0, CGFloat(y)), screen.height - 1))
-        return CGPoint(x: screen.minX + inside.x, y: screen.minY + inside.y)
+    /// Points of the shown screen. Nothing outside of it can be reached.
+    private func place(_ event: ControlEvent) -> CGPoint? {
+        guard let x = event.x, let y = event.y else { return nil }
+        return ScreenPlace.global(x: x, y: y, in: CGDisplayBounds(display ?? CGMainDisplayID()))
     }
 
     // MARK: - Keyboard

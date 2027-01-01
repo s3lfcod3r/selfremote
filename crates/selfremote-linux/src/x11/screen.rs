@@ -1,5 +1,5 @@
-//! Pictures of the first screen. The pointer is not part of them, see pointer.rs.
-use std::sync::{Arc, Mutex};
+//! Pictures of one screen. The pointer is not part of them, see pointer.rs.
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use x11rb::connection::Connection;
@@ -8,8 +8,8 @@ use x11rb::protocol::xproto::{ConnectionExt as _, ImageFormat, ImageOrder};
 use x11rb::rust_connection::RustConnection;
 
 use super::memory::SharedMemory;
-use super::{main_screen, Area};
-use crate::stream::{lock, Screen};
+use super::{monitors, pick, Area, Monitor, Target};
+use crate::stream::Screen;
 
 const LOOK_FOR_CHANGES: Duration = Duration::from_secs(1);
 const ALL_PLANES: u32 = !0;
@@ -20,8 +20,10 @@ pub struct X11Screen {
     connection: RustConnection,
     root: u32,
     area: Area,
-    /// Where the mouse has to go, for input.rs.
-    place: Arc<Mutex<Option<Area>>>,
+    target: Arc<Target>,
+    wanted: u32,
+    known: Vec<Monitor>,
+    on_change: Box<dyn Fn() + Send>,
     picture: Picture,
     current: usize,
     has_picture: bool,
@@ -29,7 +31,8 @@ pub struct X11Screen {
 }
 
 impl X11Screen {
-    pub fn open(place: Arc<Mutex<Option<Area>>>) -> Option<Self> {
+    /// `on_change`: screens came, went or moved.
+    pub fn open(target: Arc<Target>, on_change: Box<dyn Fn() + Send>) -> Option<Self> {
         let (connection, number) = RustConnection::connect(None).ok()?;
         let setup = connection.setup();
         let root = setup.roots[number].root;
@@ -38,23 +41,31 @@ impl X11Screen {
         if !has_four_bytes || setup.image_byte_order != ImageOrder::LSB_FIRST {
             return None;
         }
-        let area = main_screen(&connection, root)?;
-        *lock(&place) = Some(area);
+        let (wanted, known) = (target.wanted(), monitors(&connection, root)?);
+        let area = pick(&known, wanted)?.area;
+        target.set_place(Some(area));
         let picture = new_picture(&connection, area);
-        Some(Self { connection, root, area, place, picture, current: 0, has_picture: false, checked: Instant::now() })
+        Some(Self { connection, root, area, target, wanted, known, on_change, picture, current: 0, has_picture: false, checked: Instant::now() })
     }
 
-    /// The person may have changed the resolution or plugged in another screen.
+    /// The person may have changed the resolution or plugged in another screen, or the other side wants to see another one.
     fn follow_screen(&mut self) {
-        self.checked = Instant::now();
-        let Some(area) = main_screen(&self.connection, self.root).filter(|a| *a != self.area) else { return };
+        (self.checked, self.wanted) = (Instant::now(), self.target.wanted());
+        let Some(all) = monitors(&self.connection, self.root) else { return };
+        let Some(area) = pick(&all, self.wanted).map(|m| m.area) else { return };
+        self.target.set_place(Some(area));
+        if all != self.known {
+            self.known = all;
+            (self.on_change)();
+        }
+        if area == self.area {
+            return;
+        }
         if (area.width, area.height) != (self.area.width, self.area.height) {
             self.release();
             self.picture = new_picture(&self.connection, area);
-            self.has_picture = false;
         }
-        self.area = area;
-        *lock(&self.place) = Some(area);
+        (self.area, self.has_picture) = (area, false);
     }
 
     fn release(&self) {
@@ -104,7 +115,7 @@ fn new_picture(c: &RustConnection, area: Area) -> Picture {
 
 impl Screen for X11Screen {
     fn look(&mut self) -> bool {
-        if self.checked.elapsed() >= LOOK_FOR_CHANGES {
+        if self.checked.elapsed() >= LOOK_FOR_CHANGES || self.target.wanted() != self.wanted {
             self.follow_screen();
         }
         let next = 1 - self.current;
@@ -135,6 +146,6 @@ impl Screen for X11Screen {
 impl Drop for X11Screen {
     fn drop(&mut self) {
         self.release();
-        *lock(&self.place) = None;
+        self.target.set_place(None);
     }
 }

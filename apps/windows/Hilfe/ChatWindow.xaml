@@ -1,0 +1,33 @@
+<Window x:Class="SelfRemote.Hilfe.ChatWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:SelfRemote.Hilfe"
+        Title="{x:Static t:Texts.Messages}" Icon="/Resources/AppIcon.ico"
+        Width="340" Height="380" WindowStartupLocation="Manual"
+        WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" ShowActivated="False" Topmost="True"
+        Background="{DynamicResource CardBg}" Foreground="{DynamicResource TextPrimary}"
+        FontFamily="{StaticResource AppFont}" FontSize="15" UseLayoutRounding="True">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="0,0,0,1" CornerRadius="12" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+    <Border BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" CornerRadius="8" Background="{DynamicResource CardBg}">
+        <DockPanel>
+            <Grid DockPanel.Dock="Top" Height="44" Background="Transparent" MouseLeftButtonDown="OnDrag">
+                <TextBlock Text="{x:Static t:Texts.Messages}" Margin="16,0,0,0" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button HorizontalAlignment="Right" Style="{StaticResource FrameButton}" Click="OnClose" AutomationProperties.Name="{x:Static t:Texts.Close}">
+                    <Viewbox Width="16" Height="16"><Path Style="{StaticResource Icon}" Data="{StaticResource IconClose}" /></Viewbox>
+                </Button>
+            </Grid>
+            <DockPanel DockPanel.Dock="Bottom" Margin="12">
+                <Button x:Name="SendButton" DockPanel.Dock="Right" Style="{StaticResource MainButton}" FontSize="15" MinHeight="42" Padding="14,0" Margin="8,0,0,0"
+                        Content="{x:Static t:Texts.Send}" Click="OnSend" />
+                <TextBox x:Name="Entry" MaxLength="2000" TextWrapping="Wrap" MaxHeight="96" MinHeight="42" Padding="8,9" VerticalScrollBarVisibility="Auto"
+                         Background="{DynamicResource ControlBg}" Foreground="{DynamicResource TextPrimary}" BorderBrush="{DynamicResource ControlBorder}"
+                         CaretBrush="{DynamicResource TextPrimary}" PreviewKeyDown="OnKey" AutomationProperties.Name="{x:Static t:Texts.YourMessage}" />
+            </DockPanel>
+            <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1">
+                <StackPanel x:Name="Lines" Margin="12,8" AutomationProperties.LiveSetting="Polite" />
+            </ScrollViewer>
+        </DockPanel>
+    </Border>
+</Window>

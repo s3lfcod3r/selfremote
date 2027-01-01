@@ -4,7 +4,7 @@ import Foundation
 /// German on German computers, English everywhere else.
 enum Texts {
     static let isGerman = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") ?? false
-    private static func pick(_ german: String, _ english: String) -> String { isGerman ? german : english }
+    static func pick(_ german: String, _ english: String) -> String { isGerman ? german : english }
 
     static let programName = "SelfRemote Admin"
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

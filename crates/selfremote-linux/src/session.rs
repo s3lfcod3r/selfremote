@@ -1,6 +1,9 @@
 //! One number and at most one help session. The core refuses everything until `answer` said yes;
 //! this part only carries the picture, sound and input. A new number needs a new object.
+mod assist;
+
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -8,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use crate::bridge::{Bridge, ControlEvent, FromCore, Phase, Status, Tool};
 use crate::cast::CastScreen;
+use crate::chat::Chat;
 use crate::clipboard::Clipboard;
 use crate::desk::{Desk, DeskInput, Grant, ShareEvent};
 use crate::input::{Action, Injector, Press, Translator};
@@ -17,7 +21,7 @@ use crate::sound::ComputerSound;
 use crate::stream::{lock, OpenScreen, Shared, Stream, DESKTOP};
 use crate::voice::{Voice, VoiceState};
 use crate::system::is_wayland;
-use crate::x11::{Area, PointerWatch, X11Input, X11Screen};
+use crate::x11::{Overlay, PointerWatch, Target, X11Input, X11Screen};
 use crate::{keys, texts};
 
 const DESKTOP_APP: &str = "__openuu_full_desktop__";
@@ -36,12 +40,15 @@ pub enum ScreenState { #[default] Fine, /** the desktop asks which one */ Asking
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Shown { pub screen: ScreenState, /** control is not possible here */ pub is_watch_only: bool }
 
-enum Event { Core(FromCore), SetControl(bool), Release, Share(ShareEvent), ShowScreen, ScreenBroken, Quit }
+enum Event { Core(FromCore), SetControl(bool), Question, Share(ShareEvent), ShowScreen, ScreenBroken, /** plugged in, gone or moved */ Screens, Quit }
 
 pub struct Session {
     bridge: Arc<Bridge>,
     voice: Arc<Mutex<Voice>>,
     shown: Arc<Mutex<Shown>>,
+    chat: Arc<Mutex<Chat>>,
+    /// Facts are being collected right now.
+    is_telling: Arc<AtomicBool>,
     events: Sender<Event>,
     worker: Option<JoinHandle<()>>,
 }
@@ -57,8 +64,9 @@ impl Session {
         let voice = Arc::new(Mutex::new(Voice::new(bridge.clone())));
         let shown = Arc::default();
         let worker = Worker::new(bridge.clone(), voice.clone(), Arc::clone(&shown), desk.clone(), events.clone());
+        let (chat, is_telling) = (worker.chat.clone(), worker.is_telling.clone());
         let worker = std::thread::Builder::new().name("session".into()).spawn(move || worker.run(&receiver)).ok()?;
-        Some(Self { bridge, voice, shown, events, worker: Some(worker) })
+        Some(Self { bridge, voice, shown, chat, is_telling, events, worker: Some(worker) })
     }
 
     pub fn status(&self) -> Status {
@@ -93,12 +101,14 @@ impl Session {
     }
 
     pub fn set_tool(&self, tool: Tool, allowed: bool) {
-        self.bridge.set_tool(tool, allowed);
+        if self.bridge.set_tool(tool, allowed) && allowed && tool == Tool::Info {
+            self.tell_facts();
+        }
     }
 
-    /// The core lets nothing through while a question is open, so a held key would stay down.
+    /// The core lets nothing through while a question is open, so a held key would stay down. Nor may a drawing cover it.
     pub fn on_question(&self) {
-        let _ = self.events.send(Event::Release);
+        let _ = self.events.send(Event::Question);
     }
 
     pub fn show_screen(&self) {
@@ -133,8 +143,11 @@ struct Worker {
     desk: Desk,
     events: Sender<Event>,
     is_wayland: bool,
-    /// Where the shown screen is on the X server.
-    place: Arc<Mutex<Option<Area>>>,
+    /// The shown screen, only on an X server.
+    target: Arc<Target>,
+    overlay: Option<Overlay>,
+    chat: Arc<Mutex<Chat>>,
+    is_telling: Arc<AtomicBool>,
     shared: Arc<Shared>,
     stream: Option<Stream>,
     pointer: Option<PointerWatch>,
@@ -153,8 +166,8 @@ struct Worker {
 impl Worker {
     fn new(bridge: Arc<Bridge>, voice: Arc<Mutex<Voice>>, shown: Arc<Mutex<Shown>>, desk: Desk, events: Sender<Event>) -> Self {
         Self {
-            bridge, voice, shown, desk, events, is_wayland: is_wayland(), place: Arc::default(), shared: Arc::default(), stream: None,
-            pointer: None, input: None, translator: Translator::default(), clipboard: None, sound: None, wants_sound: true,
+            bridge, voice, shown, desk, events, is_wayland: is_wayland(), target: Arc::default(), overlay: None, chat: Arc::default(), is_telling: Arc::default(),
+            shared: Arc::default(), stream: None, pointer: None, input: None, translator: Translator::default(), clipboard: None, sound: None, wants_sound: true,
             line: Line::default(), line_due: None, knows_way: false, files: Vec::new(), files_due: None,
         }
     }
@@ -180,7 +193,11 @@ impl Worker {
             Event::Core(FromCore::Control(message)) => self.on_message(*message),
             Event::Core(FromCore::Status(text)) => self.on_status(&text),
             Event::SetControl(allowed) => self.on_control(allowed),
-            Event::Release => self.release(),
+            Event::Question => {
+                self.release();
+                self.clear_drawing();
+            }
+            Event::Screens => self.send_host(),
             Event::Share(event) => self.on_share(event),
             Event::ShowScreen => self.start_stream(),
             Event::ScreenBroken => {
@@ -218,6 +235,7 @@ impl Worker {
                 self.start_clipboard();
             }
             self.send_apps();
+            self.send_host();
             self.shared.request_key();
         } else if text.contains("disconnected") {
             self.pause();
@@ -228,6 +246,7 @@ impl Worker {
     fn pause(&mut self) {
         self.shared.set_paused(true);
         self.pointer = None;
+        self.overlay = None;
         self.clipboard = None;
         self.sound = None;
         self.desk.keep_awake(false);
@@ -291,6 +310,7 @@ impl Worker {
                 clipboard.set_text(text);
             },
             "file_drop" => self.collect_file(&message),
+            "assist" => if let Some(assist) = message.assist { self.on_assist(assist) },
             _ => if let Some(input) = &mut self.input {
                 self.translator.translate(message).into_iter().for_each(|action| input.inject(action));
             },
@@ -345,9 +365,10 @@ impl Worker {
         } else if self.is_wayland {
             return self.share();
         } else {
-            let place = self.place.clone();
-            self.open_stream(Box::new(move || X11Screen::open(place).map(|s| Box::new(s) as _)));
-            self.input = X11Input::open(self.place.clone()).map(|i| Box::new(i) as _);
+            let (target, events) = (self.target.clone(), self.events.clone());
+            let on_change = Box::new(move || { let _ = events.send(Event::Screens); });
+            self.open_stream(Box::new(move || X11Screen::open(target, on_change).map(|s| Box::new(s) as _)));
+            self.input = X11Input::open(self.target.clone()).map(|i| Box::new(i) as _);
             if self.input.is_none() {
                 self.only_watching();
             }

@@ -14,6 +14,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         var isSmall = false
         var hasCopied = false
         var logState = LogState.none
+        var hasChat = false
     }
 
     private static let server = "help.example.net"
@@ -39,6 +40,9 @@ final class Gallery: NSObject, NSApplicationDelegate {
         Page(name: "18-ended-log-saved", screen: HelpScreen(view: .ended), logState: .saved),
         Page(name: "19-running-log-saved", screen: HelpScreen(view: .running, control: true, seconds: 83), logState: .saved),
         Page(name: "20-failed-log-not-saved", screen: HelpScreen(view: .failed), logState: .failed),
+        Page(name: "21-question-facts", screen: HelpScreen(view: .running, control: true, seconds: 83, question: .info)),
+        Page(name: "22-chat", screen: HelpScreen(view: .running, control: true, seconds: 83), hasChat: true),
+        Page(name: "23-chat-view-only", screen: HelpScreen(view: .running, seconds: 83), hasChat: true),
     ]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -65,12 +69,21 @@ final class Gallery: NSObject, NSApplicationDelegate {
         model.isSmall = page.isSmall
         model.hasCopied = page.hasCopied
         model.logState = page.logState
+        if page.hasChat { chat(model) }
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }
         let language = Texts.allow == "Erlauben" ? "de" : "en"
         let file = "\(CommandLine.arguments[1])/\(language)-\(look)-\(page.name).png"
         return withExtendedLifetime(window) { photograph(shown, file) || draw(shown, file) }
+    }
+
+    private func chat(_ model: HelpModel) {
+        let isGerman = Texts.allow == "Erlauben"
+        model.receive(isGerman ? "Hallo, siehst du den roten Kreis?" : "Hello, do you see the red circle?")
+        model.chat.onSend = { _ in true }
+        model.chat.draft = isGerman ? "Ja, was soll ich dort machen?" : "Yes, what should I do there?"
+        model.chat.send()
     }
 
     private func photograph(_ window: NSWindow, _ file: String) -> Bool {

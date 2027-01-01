@@ -47,6 +47,13 @@ const ICONS = {
   out: '<path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10"/>',
   cup: '<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10h2a2.500 2.500 0 0 1 0 5h-2M8 3v3M12 3v3"/>',
   bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  pen: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
+  chat: '<path d="M4 5h16v11H11l-5 4v-4H4z"/>',
+  more: '<path d="M5 12h.01M12 12h.01M19 12h.01"/>',
+  photo: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  shield: '<path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="M9 12l2 2 4-4"/>',
+  again: '<path d="M19 12a7 7 0 1 1-2-5M19 4v4h-4"/>',
 };
 export const icon = (name, extra = "") =>
   new Markup(`<svg class="i ${extra}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`);

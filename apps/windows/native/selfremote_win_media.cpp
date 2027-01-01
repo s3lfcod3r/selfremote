@@ -138,6 +138,20 @@ void query_physical_screen_size(int32_t *out_w, int32_t *out_h) {
     if (out_h) *out_h = std::max(480, h);
 }
 
+// Place and size of the monitor whose corner is at (left, top), or of the primary one when it is gone.
+void query_monitor_area(int32_t left, int32_t top, RECT *out) {
+    MONITORINFO info = {};
+    info.cbSize = sizeof(info);
+    HMONITOR monitor = (left || top) ? MonitorFromPoint(POINT{left, top}, MONITOR_DEFAULTTONULL) : nullptr;
+    if (monitor && GetMonitorInfoW(monitor, &info) && info.rcMonitor.left == left && info.rcMonitor.top == top) {
+        *out = info.rcMonitor;
+        return;
+    }
+    int32_t w = 0, h = 0;
+    query_physical_screen_size(&w, &h);
+    *out = RECT{0, 0, w, h};
+}
+
 struct FilterSpan {
     int32_t start;
     int32_t count;
@@ -845,6 +859,8 @@ struct SelfRemoteDxgiCapturer {
     ComPtr<ID3D11DeviceContext> context;
     ComPtr<IDXGIOutputDuplication> duplication;
     ComPtr<ID3D11Texture2D> stagingTex;
+    int32_t wantedLeft = 0;
+    int32_t wantedTop = 0;
     int32_t screenW = 0;
     int32_t screenH = 0;
     int32_t lastDstW = 0;
@@ -979,12 +995,15 @@ bool init_dxgi_duplication(SelfRemoteDxgiCapturer *cap) {
     if (!cap) return false;
     reset_dxgi_state(cap);
     cap->lastReinitAttemptTick = GetTickCount64();
-    query_physical_screen_size(&cap->screenW, &cap->screenH);
+    RECT wanted = {};
+    query_monitor_area(cap->wantedLeft, cap->wantedTop, &wanted);
+    cap->screenW = wanted.right - wanted.left;
+    cap->screenH = wanted.bottom - wanted.top;
 
     // On Optimus / hybrid-GPU laptops (e.g. Intel iGPU + NVIDIA dGPU), D3D11CreateDevice(nullptr, ...)
     // may pick the discrete GPU which has zero display outputs attached or returns DXGI_ERROR_UNSUPPORTED
     // on DuplicateOutput. Enumerate adapters via IDXGIFactory1 to find the adapter that actually drives the
-    // primary desktop monitor (0, 0) and create the D3D11 device directly on that adapter!
+    // wanted monitor and create the D3D11 device directly on that adapter!
     ComPtr<IDXGIAdapter1> chosenAdapter;
     ComPtr<IDXGIOutput> chosenOutput;
     ComPtr<IDXGIFactory1> factory;
@@ -1003,7 +1022,7 @@ bool init_dxgi_duplication(SelfRemoteDxgiCapturer *cap) {
                 }
                 DXGI_OUTPUT_DESC oDesc = {};
                 if (SUCCEEDED(candOutput->GetDesc(&oDesc)) && oDesc.AttachedToDesktop) {
-                    if (oDesc.DesktopCoordinates.left == 0 && oDesc.DesktopCoordinates.top == 0) {
+                    if (oDesc.DesktopCoordinates.left == wanted.left && oDesc.DesktopCoordinates.top == wanted.top) {
                         chosenAdapter = candAdapter;
                         chosenOutput = candOutput;
                         break;
@@ -1015,6 +1034,12 @@ bool init_dxgi_duplication(SelfRemoteDxgiCapturer *cap) {
                 }
             }
             if (chosenOutput) break;
+        }
+        if (!chosenOutput && (wanted.left || wanted.top)) {
+            // Another monitor than the one that was asked for must never be shown. GDI takes the right part.
+            cap->reinitCooldownMs = 3000;
+            reset_dxgi_state(cap);
+            return false;
         }
         if (!chosenOutput && fallbackOutput) {
             chosenAdapter = fallbackAdapter;
@@ -2958,11 +2983,21 @@ SELFREMOTE_MEDIA_API int32_t selfremote_get_input_desktop_state(
 }
 
 SELFREMOTE_MEDIA_API SelfRemoteDxgiCapturer *selfremote_dxgi_capturer_create(int32_t *out_screen_w, int32_t *out_screen_h) {
+    return selfremote_dxgi_capturer_create_at(0, 0, out_screen_w, out_screen_h);
+}
+
+SELFREMOTE_MEDIA_API SelfRemoteDxgiCapturer *selfremote_dxgi_capturer_create_at(
+    int32_t left, int32_t top, int32_t *out_screen_w, int32_t *out_screen_h) {
     auto *cap = new SelfRemoteDxgiCapturer();
+    cap->wantedLeft = left;
+    cap->wantedTop = top;
     sync_current_thread_to_input_desktop_impl(nullptr);
     cap->lastDesktopCheckTick = GetTickCount64();
     if (!init_dxgi_duplication(cap)) {
-        query_physical_screen_size(&cap->screenW, &cap->screenH);
+        RECT area = {};
+        query_monitor_area(left, top, &area);
+        cap->screenW = area.right - area.left;
+        cap->screenH = area.bottom - area.top;
     }
 
     if (out_screen_w) *out_screen_w = cap->screenW;
@@ -3141,8 +3176,10 @@ SELFREMOTE_MEDIA_API int32_t selfremote_dxgi_capturer_grab_bgra(
     // Reliable GDI fallback on the synced input desktop (also renders LogonUI / UAC cleanly as SYSTEM).
     HDC screenDC = GetDC(nullptr);
     if (!screenDC) return -2;
-    int32_t scrW = 0, scrH = 0;
-    query_physical_screen_size(&scrW, &scrH);
+    RECT area = {};
+    query_monitor_area(cap->wantedLeft, cap->wantedTop, &area);
+    const int32_t scrW = area.right - area.left;
+    const int32_t scrH = area.bottom - area.top;
 
     BITMAPINFO bmi = {};
     bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
@@ -3158,7 +3195,7 @@ SELFREMOTE_MEDIA_API int32_t selfremote_dxgi_capturer_grab_bgra(
     int32_t rc = -3;
     if (dib && dibBits) {
         HGDIOBJ old = SelectObject(memDC, dib);
-        BOOL bltOk = BitBlt(memDC, 0, 0, scrW, scrH, screenDC, 0, 0, SRCCOPY | CAPTUREBLT);
+        BOOL bltOk = BitBlt(memDC, 0, 0, scrW, scrH, screenDC, area.left, area.top, SRCCOPY | CAPTUREBLT);
         if (!bltOk) {
             DWORD bltErr = GetLastError();
             rc = (bltErr == ERROR_ACCESS_DENIED) ? -10 : -4;

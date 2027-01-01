@@ -6,7 +6,7 @@ import SelfLook
 /// Everything the first window shows. `AdminController` fills it.
 @MainActor
 final class AdminModel: ObservableObject {
-    enum Page: Equatable { case noServer, storage, locked, home, calling, result(title: String, text: String, canRepeat: Bool) }
+    enum Page: Equatable { case noServer, storage, locked, home, calling, returning, result(title: String, text: String, canRepeat: Bool) }
     enum LogState { case none, saved, failed }
 
     @Published var page = Page.home { didSet { if page != oldValue { logState = .none } } }
@@ -25,6 +25,7 @@ final class AdminModel: ObservableObject {
     @Published var devices: [SavedDevice] = []
     @Published var online: Set<String>?
     @Published var bookNote = ""
+    @Published var wakeNote = ""
     @Published var isAdding = false
     @Published var newName = ""
     @Published var newNumber = "" {
@@ -46,4 +47,5 @@ final class AdminModel: ObservableObject {
     var onHome: (() -> Void)?
     var onSaveDevice: (() -> Void)?
     var onRemoveDevice: ((_ id: String) -> Void)?
+    var onWake: ((SavedDevice) -> Void)?
 }

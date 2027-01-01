@@ -1,4 +1,5 @@
 import Foundation
+import SelfLook
 
 /// German on German computers, English everywhere else.
 enum Texts {
@@ -11,6 +12,11 @@ enum Texts {
     static let minimize = pick("Im Dock ablegen", "Minimize")
     static let quit = pick("SelfRemote Hilfe beenden", "Quit SelfRemote Help")
     static let close = pick("Schließen", "Close")
+    static let edit = pick("Bearbeiten", "Edit")
+    static let cut = pick("Ausschneiden", "Cut")
+    static let copy = pick("Kopieren", "Copy")
+    static let paste = pick("Einsetzen", "Paste")
+    static let selectAll = pick("Alles auswählen", "Select all")
 
     static let helpFrom = pick("Hilfe über", "Help through")
     static let noServerTitle = pick("Bitte neu herunterladen", "Please download it again")
@@ -52,6 +58,15 @@ enum Texts {
     static let fold = pick("Kleiner machen", "Make smaller")
     static let unfold = pick("Größer machen", "Make bigger")
     static let shareInput = pick("Maus und Tastatur freigeben", "Share mouse and keyboard")
+
+    static let askInfo = pick("Darf die andere Seite Angaben zu diesem Computer sehen?", "May the other side see facts about this computer?")
+    static let askInfoText = pick("System, Speicher und Laufwerke.", "System, memory and disks.")
+    static let chat = "Chat"
+    static let unread = pick("Ungelesen", "Unread")
+    static let chatWords = ChatWords(
+        own: pick("Du", "You"), other: pick("Die andere Person", "The other person"),
+        empty: pick("Hier könnt ihr euch schreiben. Nach der Sitzung ist alles weg.", "Write to each other here. Everything is gone after the session."),
+        placeholder: pick("Nachricht", "Message"), send: pick("Senden", "Send"))
 
     static let ended = pick("Verbindung beendet", "Connection ended")
     static let declined = pick("Anfrage abgelehnt", "Request declined")

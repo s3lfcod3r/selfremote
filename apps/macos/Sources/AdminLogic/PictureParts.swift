@@ -112,10 +112,14 @@ public struct PicturePlace: Equatable, Sendable {
 
     /// `point` counts from the top left corner of the view. Beside the picture it is the nearest edge.
     public func remote(_ point: CGPoint) -> CGPoint? {
+        guard screen.width > 0, screen.height > 0, let part = part(point) else { return nil }
+        return CGPoint(x: part.x * screen.width, y: part.y * screen.height)
+    }
+
+    /// The same as a part of the picture, 0 to 1.
+    public func part(_ point: CGPoint) -> CGPoint? {
         let frame = self.frame
-        guard frame.width > 0, frame.height > 0, screen.width > 0, screen.height > 0 else { return nil }
-        let x = min(1, max(0, (point.x - frame.minX) / frame.width))
-        let y = min(1, max(0, (point.y - frame.minY) / frame.height))
-        return CGPoint(x: x * screen.width, y: y * screen.height)
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        return CGPoint(x: min(1, max(0, (point.x - frame.minX) / frame.width)), y: min(1, max(0, (point.y - frame.minY) / frame.height)))
     }
 }

@@ -1,4 +1,5 @@
 //! The window: connects it with the session, a few times a second.
+mod chat;
 mod icons;
 mod place;
 mod style;
@@ -61,6 +62,11 @@ pub enum Message {
     Restart,
     Coffee,
     SaveLog,
+    OpenChat(bool),
+    Write(String),
+    SendChat,
+    /// The field for a message, reached with Tab.
+    ChatField,
     NextFocus { back: bool },
     Activate,
 }
@@ -72,6 +78,7 @@ pub struct App {
     pub status: Status,
     pub shown: Shown,
     pub voice: VoiceState,
+    pub talk: chat::Talk,
     pub elapsed: Duration,
     pub saving: Saving,
     saved: Arc<Mutex<Saving>>,
@@ -124,7 +131,7 @@ impl App {
         let mut app = Self {
             view: if is_after_crash { View::Crashed } else if server.is_some() { View::Connecting } else { View::NoServer },
             server: server.unwrap_or_default(), number: String::new(), status: Status::default(), shown: Shown::default(), voice: VoiceState::Quiet,
-            elapsed: Duration::ZERO, saving: Saving::Idle, saved: Arc::default(), is_small: false, is_copied: false, wants_control: true, focus: None, is_dark: true, logo,
+            talk: chat::Talk::default(), elapsed: Duration::ZERO, saving: Saving::Idle, saved: Arc::default(), is_small: false, is_copied: false, wants_control: true, focus: None, is_dark: true, logo,
             desk: Desk::start(), session: None, connecting: Instant::now(), running: None, is_declined: false, is_gripped: false, window: None, early_size: None, place: Place::default(),
         };
         if app.view == View::Connecting {
@@ -140,6 +147,7 @@ impl App {
     /// A new number. The old session is gone before.
     fn start(&mut self) {
         self.session = None;
+        self.talk = chat::Talk::default();
         (self.is_declined, self.running, self.elapsed, self.connecting) = (false, None, Duration::ZERO, Instant::now());
         self.status = Status::default();
         self.session = self.desk.as_ref().and_then(Session::start);
@@ -149,6 +157,7 @@ impl App {
     fn finish(&mut self, by: By) {
         log::note(log::Event::Ended(by));
         self.session = None;
+        self.talk = chat::Talk::default();
         self.view = if self.is_declined { View::Declined } else { View::Ended };
     }
 
@@ -193,7 +202,7 @@ impl App {
             Message::Opened(id) => {
                 self.window = Some(id);
                 let fit = self.early_size.take().map_or_else(Task::none, |size| self.place.fit(id, size));
-                return Task::batch([window::scale_factor(id).map(Message::Scale), fit]);
+                return Task::batch([window::scale_factor(id).map(Message::Scale), fit, remember(id)]);
             }
             Message::Scale(scale) => self.place.scale = scale,
             Message::Moved(to) => self.place.moved(to),
@@ -232,7 +241,14 @@ impl App {
             Message::Restart => self.start(),
             Message::Coffee => open_page(COFFEE_PAGE),
             Message::SaveLog => self.save_log(),
-            Message::NextFocus { back } => self.move_focus(back),
+            Message::OpenChat(is_open) => return self.open_chat(is_open),
+            Message::Write(text) => self.write(&text),
+            Message::SendChat => self.send_chat(),
+            Message::ChatField => return chat::focus_field(true),
+            Message::NextFocus { back } => {
+                self.move_focus(back);
+                return chat::focus_field(self.focus == Some(Message::ChatField));
+            }
             Message::Activate => if let Some(focused) = self.focus.clone() { return self.handle(focused) },
         }
         Task::none()
@@ -285,6 +301,10 @@ impl App {
                 self.view = View::Running;
                 self.elapsed = self.running.get_or_insert_with(Instant::now).elapsed();
                 (self.shown, self.voice) = (session.shown(), session.voice_state());
+                if before.question == Some(Tool::Info) && self.status.question != before.question && !self.status.info_allowed {
+                    session.tell_no();
+                }
+                self.look_at_chat();
             }
             Phase::Over => self.finish(match (self.is_declined, before.interrupted) {
                 (true, _) => By::Person,
@@ -343,6 +363,9 @@ impl App {
                 let mut all = vec![Message::End, Message::Fold(true), Message::SetControl(!self.status.control), Message::SetMicrophone(self.voice != VoiceState::On)];
                 if self.status.files_allowed { all.push(Message::Block(Tool::Files)) }
                 if self.status.terminal_allowed { all.push(Message::Block(Tool::Terminal)) }
+                if self.status.info_allowed { all.push(Message::Block(Tool::Info)) }
+                all.push(Message::OpenChat(!self.talk.is_open));
+                if self.talk.is_open { all.extend([Message::ChatField, Message::SendChat]) }
                 all.push(Message::SaveLog);
                 all
             }
@@ -385,6 +408,17 @@ fn follow_workspaces(id: Id, is_everywhere: bool) -> Task<Message> {
         if let Ok(window) = u32::try_from(window) {
             let _ = crate::x11::show_on_every_workspace(window, is_everywhere);
         }
+        Task::none()
+    })
+}
+
+/// Drawings of the other side stay below this window.
+fn remember(id: Id) -> Task<Message> {
+    if is_wayland() {
+        return Task::none();
+    }
+    window::raw_id::<Message>(id).then(|window| {
+        crate::x11::remember_own_window(u32::try_from(window).unwrap_or(0));
         Task::none()
     })
 }

@@ -2,6 +2,7 @@
 use iced::widget::{column, container, image, rich_text, row, scrollable, space, span, text};
 use iced::{Center, Fill, Padding};
 
+use super::assist::Act;
 use super::icons::{self, icon};
 use super::parts::{big, body, card, divider, field, icon_button, log_part, pressable, title, typed_path, warning, Part, CHECK, PLUS, TRASH};
 use super::style::{Look, MONO, SEMIBOLD, WORDMARK};
@@ -83,6 +84,10 @@ fn home(app: &App) -> Part<'_> {
             big(app, texts::save(), Look::Plain, can_save.then_some(Message::SaveDevice)).width(130).height(42),
         ].spacing(8).align_y(Center)).push(space().height(12));
     }
+    if let Some(notice) = app.helping.notice() {
+        let words = container(text(notice).size(14)).padding(12).width(Fill).style(move |_| card(p.control, p.accent, 8.0));
+        all = all.push(words).push(space().height(8));
+    }
     if let Some(note) = app.book_note { all = all.push(warning(app, note)).push(space().height(8)); }
     let devices = app.book.as_ref().map_or(&[][..], |b| b.devices());
     if devices.is_empty() {
@@ -100,13 +105,21 @@ fn device<'a>(app: &App, device: &'a Device) -> Part<'a> {
     let face = row![icons::dot(if is_online == Some(true) { p.online } else { p.neutral }), words, text(state).size(13).color(p.text_dim)].spacing(12).align_y(Center);
     let call = pressable(app, face, Look::Frame, Some(Message::Call { number: device.number.clone(), name: device.name.clone() })).padding([8, 12]).width(Fill);
     let remove = icon_button(app, TRASH, format!("{}: {}", texts::remove(), device.name), Message::RemoveDevice(device.id.clone()));
-    container(row![call, remove].spacing(4).align_y(Center)).padding(Padding::ZERO.right(6)).width(Fill).style(move |_| card(p.control, p.divider, 8.0)).into()
+    let mut all = row![call].spacing(4).align_y(Center);
+    if is_online == Some(false) && !device.macs.is_empty() {
+        all = all.push(pressable(app, text(texts::wake()).size(13).font(SEMIBOLD), Look::Plain, Some(Message::Assist(Act::Wake(device.id.clone())))).padding([7, 12]));
+    }
+    container(all.push(remove)).padding(Padding::ZERO.right(6)).width(Fill).style(move |_| card(p.control, p.divider, 8.0)).into()
 }
 
 fn calling(app: &App) -> Part<'_> {
-    let is_waiting = app.session.as_ref().is_some_and(|s| s.stage == Stage::Waiting);
+    let (words, more) = match app.session.as_ref().map(|s| s.stage) {
+        Some(Stage::Waiting) => (texts::waiting(), texts::waiting_text()),
+        Some(Stage::Returning) => (texts::restarting_title(), texts::restarting()),
+        _ => (texts::dialing(), ""),
+    };
     let name = text(&app.call_name).size(18).font(SEMIBOLD).color(app.palette().accent_text);
-    let mut all = column![title(app, if is_waiting { texts::waiting() } else { texts::dialing() }), space().height(6), name].align_x(Center);
-    if is_waiting { all = all.push(space().height(6)).push(body(app, texts::waiting_text())); }
+    let mut all = column![title(app, words), space().height(6), name].align_x(Center);
+    if !more.is_empty() { all = all.push(space().height(6)).push(body(app, more)); }
     all.push(space().height(20)).push(big(app, texts::cancel(), Look::Plain, Some(Message::End))).into()
 }

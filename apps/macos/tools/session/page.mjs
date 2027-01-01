@@ -16,7 +16,7 @@ export async function setUp({ seed, device, password }) {
 export async function listen({ relayOnly }) {
   const { BrowserClient } = await import(`${location.origin}/js/transport.js`);
   const probe = window.probe = {
-    client: null, status: [], frames: 0, painted: 0, bytes: 0, codecs: [], clips: [], written: [], chunks: 0,
+    client: null, status: [], frames: 0, painted: 0, bytes: 0, codecs: [], clips: [], written: [], chunks: 0, assist: [],
     waiting: new Map(), events: [],
   };
   const connect = BrowserClient.prototype.connect;
@@ -36,6 +36,7 @@ export async function listen({ relayOnly }) {
     };
     calls.onControlEvent = (event, source) => {
       if (event.type === "clipboard_sync") probe.clips.push(event.text);
+      if (event.type === "assist") probe.assist.push(event.assist);
       if (event.type === "fs_download_chunk") probe.chunks += 1;
       if (/^(fs_|term_)/.test(event.type)) probe.events.push({ ...event, data_b64: undefined });
       probe.waiting.get(`${event.type}:${event.req_id ?? event.term_id ?? event.transfer_id}`)?.(event);
@@ -88,6 +89,9 @@ export function paste(text) {
   clipboardData.setData("text/plain", text);
   document.querySelector(".keys").dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
 }
+/** What the other side has said beside picture, files and command line. */
+export const assistNews = () => window.probe.assist;
+export const sendAssist = (assist) => void window.probe.client.sendControl({ type: "assist", assist });
 export const press = (selector) => document.querySelector(selector).click();
 export const focusKeys = () => document.querySelector(".keys").focus({ preventScroll: true });
 

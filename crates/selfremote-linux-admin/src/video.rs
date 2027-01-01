@@ -64,7 +64,7 @@ pub struct Picture { pub pixels: Vec<u8>, pub size: (u32, u32), pub picture: (u3
 enum Work { Packet { data: Vec<u8>, is_key: bool }, StartOver, Redraw }
 
 #[derive(Default)]
-struct Shared { newest: Option<Picture>, view: (f32, f32), is_overrun: bool }
+struct Shared { newest: Option<Picture>, view: (f32, f32), is_overrun: bool, wants_photo: bool, photo: Option<Picture> }
 
 pub struct Player { work: SyncSender<Work>, shared: Arc<Mutex<Shared>> }
 
@@ -102,6 +102,14 @@ impl Player {
     }
 
     pub fn take(&self) -> Option<Picture> { lock(&self.shared).newest.take() }
+
+    /// The current picture as large as it was sent. `on_picture` tells when it is there.
+    pub fn ask_photo(&self) {
+        lock(&self.shared).wants_photo = true;
+        let _ = self.work.try_send(Work::Redraw);
+    }
+
+    pub fn photo(&self) -> Option<Picture> { lock(&self.shared).photo.take() }
 }
 
 fn run(mut decoder: Decoder, work: Receiver<Work>, shared: &Mutex<Shared>, on_picture: impl Fn(), on_key_needed: impl Fn()) {
@@ -130,6 +138,7 @@ fn run(mut decoder: Decoder, work: Receiver<Work>, shared: &Mutex<Shared>, on_pi
                 result.unwrap_or(false)
             }
         };
+        if std::mem::take(&mut lock(shared).wants_photo) && take_photo(&mut decoder, shared) { on_picture(); }
         // What waits already is newer. Only the last one is worth the effort of drawing.
         next = work.try_recv().ok();
         if is_new && next.is_none() && show(&mut decoder, shared) {
@@ -139,6 +148,13 @@ fn run(mut decoder: Decoder, work: Receiver<Work>, shared: &Mutex<Shared>, on_pi
             next = work.recv().ok();
         }
     }
+}
+
+fn take_photo(decoder: &mut Decoder, shared: &Mutex<Shared>) -> bool {
+    let Some(size) = decoder.size() else { return false };
+    let Some(pixels) = decoder.draw(size) else { return false };
+    lock(shared).photo = Some(Picture { pixels, size, picture: size });
+    true
 }
 
 fn show(decoder: &mut Decoder, shared: &Mutex<Shared>) -> bool {

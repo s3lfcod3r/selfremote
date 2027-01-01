@@ -158,6 +158,11 @@ SELFREMOTE_MEDIA_API int32_t selfremote_capture_hwnd_bgra(
 /// Create a DXGI Desktop Duplication capturer (with automatic GDI BitBlt fallback) for the primary monitor.
 SELFREMOTE_MEDIA_API SelfRemoteDxgiCapturer *selfremote_dxgi_capturer_create(int32_t *out_screen_w, int32_t *out_screen_h);
 
+/// The same for the monitor whose upper left corner is at (left, top). (0, 0) is always the primary one.
+/// When that monitor is gone, the primary one is captured.
+SELFREMOTE_MEDIA_API SelfRemoteDxgiCapturer *selfremote_dxgi_capturer_create_at(
+    int32_t left, int32_t top, int32_t *out_screen_w, int32_t *out_screen_h);
+
 SELFREMOTE_MEDIA_API void selfremote_dxgi_capturer_destroy(SelfRemoteDxgiCapturer *cap);
 
 /// Capture the desktop scaled into `dst_width x dst_height` top-down BGRA32.

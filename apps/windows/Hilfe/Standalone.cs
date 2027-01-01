@@ -44,6 +44,37 @@ namespace SelfRemote.Shared
         [DllImport(HelpDll, CallingConvention = CallingConvention.Cdecl)]
         private static extern int selfremote_help_set_tool(IntPtr rt, byte tool, [MarshalAs(UnmanagedType.I1)] bool allowed);
 
+        [DllImport(HelpDll, CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr selfremote_help_prepare_return();
+
+        [DllImport(HelpDll, CallingConvention = CallingConvention.Cdecl)]
+        private static extern IntPtr selfremote_help_runtime_return(byte* secret);
+
+        private static IntPtr CreateHelpRuntime(string? returnSecret)
+        {
+            if (returnSecret == null) return selfremote_help_runtime_create();
+            fixed (byte* secret = ToNullTerminatedUtf8(returnSecret))
+                return selfremote_help_runtime_return(secret);
+        }
+
+        /// What this computer needs to be reached once more after a restart.
+        internal (string Secret, string Number)? HelpPrepareReturn()
+        {
+            IntPtr text = selfremote_help_prepare_return();
+            if (text == IntPtr.Zero) return null;
+            try
+            {
+                using var json = System.Text.Json.JsonDocument.Parse(Marshal.PtrToStringUTF8(text) ?? "{}");
+                string secret = json.RootElement.GetProperty("secret").GetString() ?? "";
+                string number = json.RootElement.GetProperty("number").GetString() ?? "";
+                return secret.Length > 0 && number.Length == 9 ? (secret, number) : null;
+            }
+            finally
+            {
+                SelfRemoteNativeMethods.selfremote_free_string(text);
+            }
+        }
+
         internal ulong HelpStatus() => _runtime == IntPtr.Zero ? 3UL : selfremote_help_status(_runtime);
 
         internal bool HelpAnswer(uint requestId, byte answer)

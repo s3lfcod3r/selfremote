@@ -1,3 +1,4 @@
+import HelpLogic
 import SelfLook
 import SwiftUI
 
@@ -112,21 +113,72 @@ struct LiveBar: View {
             }
             .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 10))
             Rectangle().fill(Theme.divider).frame(height: 1)
-            VStack(alignment: .leading, spacing: 12) {
-                if screen.interrupted { Text(Texts.interruptedText).fixedSize(horizontal: false, vertical: true) }
-                Toggle(isOn: Binding(get: { screen.control }, set: { model.onControl?($0) })) {
-                    Text(Texts.shareInput).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .toggleStyle(.switch)
-                if screen.isInputBlocked { InputHint() }
-                SaveLog(model: model)
-                // Rows for open files and the command line belong here, once this program can open them.
-            }
-            .font(Theme.font(14))
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            if let question = screen.question { ToolQuestion(model: model, tool: question) } else { rows }
         }
         .overlay(Rectangle().fill(Theme.accent).frame(height: 2), alignment: .top)
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if screen.interrupted { Text(Texts.interruptedText).fixedSize(horizontal: false, vertical: true) }
+            Toggle(isOn: Binding(get: { screen.control }, set: { model.onControl?($0) })) {
+                Text(Texts.shareInput).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .toggleStyle(.switch)
+            if screen.isInputBlocked { InputHint() }
+            ChatRow(chat: model.chat, canSend: !screen.interrupted)
+            SaveLog(model: model)
+            // Rows for open files and the command line belong here, once this program can open them.
+        }
+        .font(Theme.font(14))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+}
+
+/// Takes the place of everything else in the bar, except the button that ends the session.
+private struct ToolQuestion: View {
+    @ObservedObject var model: HelpModel
+    let tool: HelpStatus.Tool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(Texts.askInfo).font(Theme.font(16, .semibold)).fixedSize(horizontal: false, vertical: true)
+            Text(Texts.askInfoText).font(Theme.font(14)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+            // As with the first question: neither button reacts to Enter.
+            HStack(spacing: 10) {
+                Button(Texts.decline) { model.onToolAnswer?(tool, false) }.buttonStyle(PlainButton())
+                Button(Texts.allow) { model.onToolAnswer?(tool, true) }.buttonStyle(MainButton())
+            }
+            .padding(.top, 10)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+    }
+}
+
+private struct ChatRow: View {
+    @ObservedObject var chat: ChatModel
+    let canSend: Bool
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Button { chat.isOpen.toggle() } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "bubble.left").font(.system(size: 14, weight: .medium)).accessibilityHidden(true)
+                    Text(Texts.chat)
+                    if chat.log.unread > 0 { UnreadDot() }
+                    Spacer(minLength: 0)
+                    Image(systemName: chat.isOpen ? "chevron.up" : "chevron.down").font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.quiet).accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Texts.chat)
+            .accessibilityValue(chat.log.unread > 0 ? Texts.unread : "")
+            if chat.isOpen { ChatView(chat: chat, words: Texts.chatWords, canSend: canSend).frame(height: 200) }
+        }
     }
 }
 

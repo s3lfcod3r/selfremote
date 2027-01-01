@@ -1,14 +1,18 @@
 //! One connection to another computer, from the first call until it is over. A new connection needs a new object.
-use std::sync::atomic::{AtomicBool, Ordering};
+mod assist;
+
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use selfremote_core::assist::{Assist, What};
 use sha2::{Digest, Sha256};
 
 use crate::bridge::{Click, Core, Listener, Packet, Sound, WHOLE_SCREEN};
 use crate::files::Files;
 use crate::log::{self, Problem};
+use crate::logic::assist::Assisting;
 use crate::logic::event::{AdminEvent, System, Way};
 use crate::logic::keyplan::{self, Special, Stroke};
 use crate::logic::news::{goes_on, pause_before, News, Refusal};
@@ -24,10 +28,10 @@ const PICTURE_LOG_PAUSE: u32 = 5;
 const MOST_CLIPBOARD: usize = 1024 * 1024;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Stage { Dialing, Waiting, Open, Resuming, Over }
+pub enum Stage { Dialing, Waiting, Open, Resuming, /** the other computer restarts */ Returning, Over }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Ending { Person, OtherPerson, Lost, Refused(Refusal) }
+pub enum Ending { Person, OtherPerson, Lost, /** after a restart */ NotBack, Refused(Refusal) }
 
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Numbers { pub fps: u32, pub kbps: u32, pub rtt: u32 }
@@ -40,7 +44,7 @@ struct Feed { counter: Counter, window: u32, screen: (f32, f32) }
 fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> { value.lock().unwrap_or_else(PoisonError::into_inner) }
 
 /// Mouse and keyboard go straight to the other side, without a detour through the window.
-pub struct Control { core: Arc<Core>, feed: Mutex<Feed>, is_open: AtomicBool }
+pub struct Control { core: Arc<Core>, feed: Mutex<Feed>, is_open: AtomicBool, /** how many were drawn */ lines: AtomicU32 }
 
 impl Control {
     fn is_open(&self) -> bool { self.is_open.load(Ordering::Relaxed) }
@@ -108,6 +112,7 @@ pub struct Session {
     pub control: Arc<Control>,
     pub files: Files,
     pub terminal: Terminal,
+    pub assist: Assisting,
     ending: Option<Ending>,
     core: Arc<Core>,
     player: Arc<video::Player>,
@@ -131,7 +136,7 @@ impl Session {
     pub fn start(core: Arc<Core>, number: String, name: String, wake: fn()) -> Option<Self> {
         let now = Instant::now();
         let feed = Mutex::new(Feed { counter: Counter::default(), window: WHOLE_SCREEN, screen: (0.0, 0.0) });
-        let control = Arc::new(Control { core: core.clone(), feed, is_open: AtomicBool::new(false) });
+        let control = Arc::new(Control { core: core.clone(), feed, is_open: AtomicBool::new(false), lines: AtomicU32::new(1) });
         let asking = control.clone();
         let player = video::Player::start(wake, move || if asking.is_open() { asking.core.request_key(asking.window()) });
         let Some(player) = player.map(Arc::new) else {
@@ -143,7 +148,7 @@ impl Session {
         let mut session = Self {
             number, name, stage: Stage::Dialing, way: None, system: System::Windows, can_control: true, is_quiet: false, numbers: Numbers::default(), has_sound: true,
             quality: Quality::default(), cursor: String::new(), picture_size: (0, 0), has_picture: false, control, files: Files::new(core.clone(), wake),
-            terminal: Terminal::new(core.clone()), ending: None, core, player, sound, clipboard: Clipboard::default(), said, teller, wake, line: 0, patience: None,
+            terminal: Terminal::new(core.clone()), assist: Assisting::default(), ending: None, core, player, sound, clipboard: Clipboard::default(), said, teller, wake, line: 0, patience: None,
             retry: None, attempt: 0, lost_at: now, last_event: now, last_second: now, seconds: 0,
         };
         log::note(log::Event::Connecting);
@@ -165,7 +170,7 @@ impl Session {
             self.core.disconnect();
             self.failed(Refusal::Unreachable);
         }
-        if self.retry.is_some_and(|at| now >= at) && self.stage == Stage::Resuming {
+        if self.retry.is_some_and(|at| now >= at) && matches!(self.stage, Stage::Resuming | Stage::Returning) {
             self.retry = None;
             self.dial();
         }
@@ -183,7 +188,7 @@ impl Session {
 
     pub fn end(&mut self, ending: Ending) {
         if self.stage == Stage::Over { return; }
-        let was_open = matches!(self.stage, Stage::Open | Stage::Resuming);
+        let was_open = matches!(self.stage, Stage::Open | Stage::Resuming | Stage::Returning);
         (self.patience, self.retry) = (None, None);
         self.files.interrupt();
         self.files.close();
@@ -218,15 +223,15 @@ impl Session {
             News::Waiting => {
                 // The other person takes as long as it takes, the help program there sets the limit.
                 self.patience = None;
-                if self.stage == Stage::Dialing {
+                if matches!(self.stage, Stage::Dialing | Stage::Returning) {
                     log::note(log::Event::Asked);
                     self.go(Stage::Waiting);
                 }
             }
             News::Connected(name) => self.connected(name),
             News::Failed(refusal) => self.failed(refusal),
-            News::Lost => if self.stage == Stage::Open { self.interrupted() },
-            News::Ended => if self.stage == Stage::Open { self.end(Ending::OtherPerson) },
+            News::Lost => if self.stage == Stage::Open && !self.starts_return() { self.interrupted() },
+            News::Ended => if self.stage == Stage::Open && !self.starts_return() { self.end(Ending::OtherPerson) },
         }
     }
 
@@ -237,7 +242,9 @@ impl Session {
         (self.last_event, self.last_second) = (Instant::now(), Instant::now());
         (self.has_picture, self.can_control, self.is_quiet) = (false, true, false);
         self.player.start_over();
+        self.assist.start_over();
         self.go(Stage::Open);
+        self.core.send_assist(&Assist::Ask { what: What::Host });
         self.core.set_sound(self.has_sound);
         self.core.set_quality(self.quality, false);
         self.core.request_apps();
@@ -249,7 +256,9 @@ impl Session {
     fn failed(&mut self, refusal: Refusal) {
         self.patience = None;
         self.line += 1;
-        if self.stage != Stage::Resuming {
+        if self.stage == Stage::Returning {
+            self.not_back_yet(refusal);
+        } else if self.stage != Stage::Resuming {
             log::problem(match refusal {
                 Refusal::Declined | Refusal::NoReply | Refusal::Busy => Problem::NoAnswer,
                 Refusal::TooOften => Problem::RateLimit,
@@ -269,6 +278,7 @@ impl Session {
         self.line += 1;
         self.files.interrupt();
         self.terminal.interrupt();
+        self.assist.start_over();
         self.clipboard.stop();
         self.go(Stage::Resuming);
         self.try_again();
@@ -286,6 +296,7 @@ impl Session {
         match event.what.as_str() {
             "link_quality" => self.show_link(event),
             "host_state" => self.set_control(event.can_control.unwrap_or(true)),
+            "assist" => if let Some(assist) = event.assist.clone() { self.assist.hear(assist, self.last_event) },
             "cursor" => self.cursor = event.kind.clone().unwrap_or_default(),
             "clipboard_sync" => if event.clip_kind.unwrap_or(0) == 0 { return event.text.as_deref().and_then(|t| self.clipboard.take(t)) },
             _ => {}

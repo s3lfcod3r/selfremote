@@ -106,6 +106,52 @@ texts! {
     picture_trouble: "Das Bild lässt sich auf diesem Computer nicht anzeigen.", "The picture cannot be shown on this computer.";
     quality: "Bildqualität", "Picture quality";
 
+    screen: "Bildschirm", "Screen";
+    main_screen: "Hauptbildschirm", "main screen";
+    draw: "Zeichnen", "Draw";
+    drawing_hint: "Zeichne mit der Maus. Sie klickt solange nicht auf dem anderen Computer.", "Draw with the mouse. It does not click on the other computer meanwhile.";
+    wipe: "Alles wegwischen", "Wipe everything";
+    stop_drawing: "Fertig (Esc)", "Done (Esc)";
+    chat: "Chat", "Chat";
+    chat_empty: "Hier könnt ihr euch schreiben. Nach der Sitzung ist alles weg.", "You can write to each other here. It is all gone after the session.";
+    chat_hint: "Nachricht schreiben", "Write a message";
+    chat_send: "Senden", "Send";
+    chat_you: "Du", "You";
+    chat_other: "Andere Person", "Other person";
+    chat_failed: "Nicht gesendet. Versuche es gleich noch einmal.", "Not sent. Try again in a moment.";
+    chat_news: "Neue Nachricht im Chat.", "New message in the chat.";
+    more: "Mehr", "More";
+    info: "PC-Infos", "PC info";
+    photo: "Bildschirmfoto", "Screenshot";
+    restart: "Neu starten", "Restart";
+    elevate: "Admin-Rechte anfragen", "Ask for admin rights";
+    is_elevated: "Admin-Rechte sind an", "Admin rights are on";
+    restart_sure: "Den anderen Computer wirklich neu starten? Die Person wird vorher gefragt. Nicht Gespeichertes kann verloren gehen.",
+        "Really restart the other computer? The person is asked first. Unsaved work can be lost.";
+    asked: "Anfrage gesendet.", "Request sent.";
+    answer_waiting: "Die Person wird gerade gefragt.", "The person is being asked right now.";
+    answer_denied: "Die Person hat abgelehnt.", "The person has declined.";
+    answer_busy: "Es ist schon eine andere Frage offen.", "Another question is already open.";
+    answer_failed: "Das hat nicht geklappt.", "That did not work.";
+    answer_unsupported: "Das kann der andere Computer nicht.", "The other computer cannot do that.";
+    elevated: "Du hast jetzt Admin-Rechte.", "You have admin rights now.";
+    restarting_title: "Computer startet neu", "The computer is restarting";
+    restarting: "Der Computer startet neu. Sobald die Person sich angemeldet hat, wird sie wieder gefragt.",
+        "The computer is restarting. As soon as the person has logged in, they are asked again.";
+    not_back_title: "Noch nicht zurück", "Not back yet";
+    not_back: "Der Computer hat sich nach dem Neustart nicht wieder gemeldet.", "The computer has not come back after the restart.";
+    photo_saved: "Bildschirmfoto gespeichert.", "Screenshot saved.";
+    photo_in_downloads: "Bildschirmfoto gespeichert, im Ordner für Downloads.", "Screenshot saved in your downloads folder.";
+    photo_in_home: "Bildschirmfoto gespeichert, in deinem persönlichen Ordner.", "Screenshot saved in your home folder.";
+    wake: "Aufwecken", "Wake up";
+    wake_sent: "Weckruf gesendet. Das klappt nur im selben Netz wie der Computer und kann eine Minute dauern.",
+        "Wake-up call sent. This only works in the same network as the computer and can take a minute.";
+    fact_system: "System", "System";
+    fact_name: "Name", "Name";
+    fact_processor: "Prozessor", "Processor";
+    fact_memory: "Arbeitsspeicher", "Memory";
+    fact_running: "Läuft seit", "Running for";
+
     files_asking: "Dort steht jetzt die Frage, ob du Dateien sehen darfst. Bis zur Antwort reagieren Maus und Tastatur nicht.",
         "The other person is now asked whether you may see files. Mouse and keyboard do not react until they answer.";
     files_denied: "Der Zugriff auf Dateien ist dort nicht erlaubt.", "Access to files is not allowed there.";
@@ -203,6 +249,31 @@ pub fn place(place: &Place) -> String {
         "root" => "Computer".into(),
         "drive" => format!("{} {}", pick("Laufwerk", "Drive"), place.label.trim_matches('\\')),
         _ => place.label.clone(),
+    }
+}
+
+pub fn screen_number(number: usize) -> String { pick(format!("Bildschirm {number}"), format!("Screen {number}")) }
+pub fn drive(name: &str) -> String { pick(format!("Laufwerk {name}"), format!("Drive {name}")).trim().into() }
+
+/// Counted as Windows does it, so that 16 GB of memory stay 16 GB.
+pub fn free_of(free: u64, total: u64) -> String {
+    let one = |bytes: u64| {
+        const UNITS: [&str; 6] = ["B", "KB", "MB", "GB", "TB", "PB"];
+        let (mut value, mut unit) = (bytes as f64, 0);
+        while value >= 1023.5 && unit < UNITS.len() - 1 { (value, unit) = (value / 1024.0, unit + 1); }
+        let number = if unit < 3 || value >= 99.95 { format!("{value:.0}") } else { format!("{value:.1}").trim_end_matches(".0").to_string() };
+        format!("{} {}", if is_german() { number.replace('.', ",") } else { number }, UNITS[unit])
+    };
+    pick(format!("{} frei von {}", one(free), one(total)), format!("{} free of {}", one(free), one(total)))
+}
+
+pub fn running_time(seconds: u64) -> String {
+    let (days, hours, minutes) = (seconds / 86_400, seconds % 86_400 / 3600, seconds % 3600 / 60);
+    match (days, hours) {
+        (0, 0) => format!("{minutes} min"),
+        (0, _) => format!("{hours} h {minutes} min"),
+        (1, _) => pick(format!("1 Tag, {hours} h"), format!("1 day, {hours} h")),
+        _ => pick(format!("{days} Tage, {hours} h"), format!("{days} days, {hours} h")),
     }
 }
 

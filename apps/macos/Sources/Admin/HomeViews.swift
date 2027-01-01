@@ -47,6 +47,7 @@ struct HomeContent: View {
         case .locked: LockedPage(model: model)
         case .home: HomePage(model: model)
         case .calling: CallingPage(model: model)
+        case .returning: ReturningPage(model: model)
         case .result(let title, let text, let canRepeat):
             VStack(spacing: 0) {
                 Message(title: title, text: text)
@@ -149,6 +150,10 @@ private struct HomePage: View {
             }
             if model.isAdding { AddDevice(model: model).padding(.top, 8) }
             if !model.bookNote.isEmpty { Warning(text: model.bookNote).padding(.top, 8) }
+            if !model.wakeNote.isEmpty {
+                Text(model.wakeNote).font(Theme.font(14)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+            }
             if model.devices.isEmpty {
                 Text(Texts.noComputers).font(Theme.font(14)).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)
@@ -164,7 +169,7 @@ private struct HomePage: View {
     private var rows: some View {
         VStack(spacing: 6) {
             ForEach(model.devices) { device in
-                DeviceRow(device: device, isOnline: model.online.map { $0.contains(device.id) },
+                DeviceRow(device: device, isOnline: model.online.map { $0.contains(device.id) }, onWake: { model.onWake?(device) },
                           onConnect: { model.onConnect?(device.number, device.name) }, onRemove: { model.onRemoveDevice?(device.id) })
             }
         }
@@ -191,6 +196,7 @@ private struct AddDevice: View {
 private struct DeviceRow: View {
     let device: SavedDevice
     let isOnline: Bool?
+    let onWake: () -> Void
     let onConnect: () -> Void
     let onRemove: () -> Void
     @State private var isHovered = false
@@ -213,6 +219,9 @@ private struct DeviceRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint(Texts.connect)
+            if isOnline == false, !device.wakeAddresses.isEmpty {
+                IconButton(icon: "power", name: "\(Texts.wake): \(device.name)", action: onWake)
+            }
             IconButton(icon: "trash", name: "\(Texts.remove): \(device.name)", action: onRemove)
         }
         .padding(EdgeInsets(top: 8, leading: 14, bottom: 8, trailing: 6))
@@ -229,6 +238,21 @@ private struct CallingPage: View {
             PageTitle(text: model.isWaiting ? Texts.waiting : Texts.dialing)
             Text(model.callName).font(Theme.font(18, .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
             if model.isWaiting { PageText(text: Texts.waitingText) }
+            ProgressView().controlSize(.small).padding(.top, 20)
+            Button(Texts.cancel) { model.onCancel?() }.buttonStyle(PlainButton()).padding(.top, 20)
+        }
+    }
+}
+
+/// The other computer restarts, and this program calls it until it is there again.
+private struct ReturningPage: View {
+    @ObservedObject var model: AdminModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(text: Texts.restarting)
+            Text(model.callName).font(Theme.font(18, .semibold)).foregroundStyle(Theme.accentText).padding(.top, 6)
+            PageText(text: Texts.restartingText)
             ProgressView().controlSize(.small).padding(.top, 20)
             Button(Texts.cancel) { model.onCancel?() }.buttonStyle(PlainButton()).padding(.top, 20)
         }

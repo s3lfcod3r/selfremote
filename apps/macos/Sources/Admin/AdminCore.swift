@@ -118,6 +118,18 @@ final class AdminCore: @unchecked Sendable {
     func text(_ text: String, window: UInt32) { _ = selfremote_send_text_commit(runtime, window, text) }
     func clipboard(_ text: String, hash: String) { _ = selfremote_send_clipboard_text(runtime, hash, text) }
 
+    // MARK: - Chat, drawing, questions
+
+    /// False when there is no line.
+    @discardableResult
+    func sendAssist(_ assist: Assist) -> Bool {
+        guard let json = assist.json else { return false }
+        return selfremote_send_assist_json(runtime, json) == 0
+    }
+
+    /// True when the call has left this Mac. Nobody answers it.
+    static func wake(_ mac: String) -> Bool { selfremote_wake(mac) == 0 }
+
     // MARK: - Files and command line
 
     func askFiles(_ request: [String: Any]) -> Bool {

@@ -3,6 +3,7 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use selfremote_core::assist::Assist;
 use selfremote_core::ffi;
 use serde::Deserialize;
 
@@ -174,6 +175,19 @@ impl Core {
     pub fn clipboard(&self, hash: &str, content: &str) {
         let (hash, content) = (text(hash), text(content));
         unsafe { ffi::selfremote_send_clipboard_text(self.runtime, hash.as_ptr(), content.as_ptr()) };
+    }
+
+    /// False when there is no line.
+    pub fn send_assist(&self, assist: &Assist) -> bool {
+        let Ok(json) = serde_json::to_string(assist) else { return false };
+        let json = text(&json);
+        unsafe { ffi::selfremote_send_assist_json(self.runtime, json.as_ptr()) == 0 }
+    }
+
+    /// Nobody answers such a call. True when it went out into this network.
+    pub fn wake(&self, mac: &str) -> bool {
+        let mac = text(mac);
+        unsafe { ffi::selfremote_wake(mac.as_ptr()) == 0 }
     }
 
     pub fn ask_files(&self, question: &serde_json::Value) -> bool {

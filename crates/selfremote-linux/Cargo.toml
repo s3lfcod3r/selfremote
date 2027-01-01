@@ -3,7 +3,7 @@
 
 [package]
 name = "selfremote-linux"
-version = "1.5.0"
+version = "1.6.0"
 edition = "2021"
 license = "MIT"
 publish = false
@@ -29,6 +29,7 @@ sha2 = "0.10"
 uuid = { version = "1", features = ["v4"] }
 libc = "0.2"
 signal-hook = "0.3"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd"] }
 
 [build-dependencies]
 cc = "1"

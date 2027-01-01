@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openBrowser } from "./browser.mjs";
 import { captureObjects, foundFiles, savedLogs, watchFiles } from "./evidence.mjs";
+import { helpAssist } from "./assist.mjs";
 import * as page from "./page.mjs";
 import { startServer } from "./server.mjs";
 import { check, finish, info, maybe, notTested, pause, until } from "./tools.mjs";
@@ -335,6 +336,8 @@ async function withControl(number) {
   check("control: text goes from the clipboard to the browser", await maybe(async () => (await numbers()).written.includes(mine), 5000));
 
   await panels();
+  const place = part(stage.click_at);
+  await helpAssist({ browser, desk, pid: help.child.pid, press, photograph, place, secrets: [userInfo().username, homedir()] });
   await stayClosed("control, best line", "active");
   await stayClosed("control, first line", "relay");
   await measure("best way", MEASURE_MS);
@@ -363,7 +366,7 @@ async function withControl(number) {
 const LOG_LINE = new RegExp(`^\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d\\.\\d{3} (${[
   "start", "new-number", "server (connecting|reachable|offline|refused)", "asked", "answered (no|view|control)", "control (on|off)",
   "interrupted", "resumed", "way (lan|direct|relay)", "capture (on|off)", "picture fps=\\d+ size=\\d+x\\d+ kbps=\\d+ rtt=\\d+",
-  "ended by=(person|menu|helper|timeout)", "problem [a-z-]+ code=-?\\d+",
+  "info (asked|on|off)", "ended by=(person|menu|helper|timeout)", "problem [a-z-]+ code=-?\\d+",
 ].join("|")})$`);
 
 /** Saves the log of a whole session with the button of the window, like a tester would. */
@@ -390,12 +393,13 @@ async function saveLog(number) {
   check("log: the head", /^SelfRemote log 1\nprogram: help-mac [\d.]+\nsystem: macOS [\d.]+ \w+\nlanguage: en\nsaved: \S+\n$/.test(head));
   const strange = body.trimEnd().split("\n").filter((line) => !LOG_LINE.test(line));
   check("log: only known words and numbers", !strange.length, strange.slice(0, 3).join(" / "));
-  const missing = ["start", "server reachable", "asked", "answered control", "control off", "picture fps=", "ended by=person"]
+  const missing = ["start", "server reachable", "asked", "answered control", "control off", "picture fps=", "info asked", "info off", "info on", "ended by=person"]
     .filter((word) => !body.includes(` ${word}`));
   check("log: tells what happened", !missing.length, missing.join(", "));
   const { host } = new URL(server.address);
   const secrets = { number, "number in groups": number.replace(/(...)(?=.)/g, "$1 "), "server address": host, "server name": "127.0.0.1",
-    "server key": server.root, "home folder": homedir(), "user name": userInfo().username, "computer name": hostname(), "typed text": TYPED, "test word": token };
+    "server key": server.root, "home folder": homedir(), "user name": userInfo().username, "computer name": hostname(), "typed text": TYPED, "test word": token,
+    "chat": "chat from" };
   for (const [name, secret] of Object.entries(secrets)) check(`log: no ${name}`, !text.includes(secret));
   const label = help.language === "de" ? "Gespeichert." : "Saved.";
   check("the window says that the log is saved", await maybe(() => desk("texts", help.child.pid).some((one) => one.startsWith(label)), 5000));

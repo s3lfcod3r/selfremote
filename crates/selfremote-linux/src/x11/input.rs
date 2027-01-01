@@ -1,6 +1,6 @@
 //! Mouse and keyboard through XTest. Decided by the kind of session, never by DISPLAY: under Wayland
 //! that points to Xwayland, where such input reaches old programs only.
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use x11rb::connection::Connection;
@@ -12,10 +12,9 @@ use x11rb::rust_connection::RustConnection;
 use x11rb::wrapper::ConnectionExt as _;
 
 use super::keymap::{Keymap, ALTGR, SHIFT};
-use super::Area;
+use super::Target;
 use crate::input::{Action, Injector, Press};
 use crate::keys;
-use crate::stream::lock;
 
 const KEY_OFFSET: u16 = 8;
 const SHIFT_KEY: u8 = 50;
@@ -26,7 +25,7 @@ const REMAP_PAUSE: Duration = Duration::from_millis(12);
 pub struct X11Input {
     c: RustConnection,
     root: u32,
-    place: Arc<Mutex<Option<Area>>>,
+    target: Arc<Target>,
     map: Keymap,
     layout: usize,
     held_keys: Vec<u8>,
@@ -34,13 +33,13 @@ pub struct X11Input {
 }
 
 impl X11Input {
-    pub fn open(place: Arc<Mutex<Option<Area>>>) -> Option<Self> {
+    pub fn open(target: Arc<Target>) -> Option<Self> {
         let (c, number) = RustConnection::connect(None).ok()?;
         c.xtest_get_version(2, 2).ok()?.reply().ok()?;
         let _ = c.xkb_use_extension(1, 0).ok().and_then(|r| r.reply().ok());
         let root = c.setup().roots[number].root;
         let map = Keymap::read(&c, 0)?;
-        Some(Self { c, root, place, map, layout: 0, held_keys: Vec::new(), held_buttons: Vec::new() })
+        Some(Self { c, root, target, map, layout: 0, held_keys: Vec::new(), held_buttons: Vec::new() })
     }
 
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) {
@@ -61,7 +60,7 @@ impl X11Input {
     }
 
     fn move_to(&self, x: f32, y: f32) {
-        let Some(area) = *lock(&self.place) else { return };
+        let Some(area) = self.target.place() else { return };
         let on = |at: f32, start: i32, size: u32| (start + (at.round() as i32).clamp(0, size as i32 - 1)) as i16;
         self.fake(MOTION_NOTIFY_EVENT, 0, on(x, area.x, area.width), on(y, area.y, area.height));
     }

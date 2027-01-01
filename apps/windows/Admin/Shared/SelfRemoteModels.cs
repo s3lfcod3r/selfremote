@@ -425,6 +425,9 @@ public sealed class ControlEventMessage
     [JsonPropertyName("type")]
     public string Type { get; set; } = "";
 
+    [JsonPropertyName("assist")]
+    public AssistMessage? Assist { get; set; }
+
     [JsonPropertyName("window_id")]
     public uint? WindowId { get; set; }
 

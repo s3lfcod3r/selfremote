@@ -25,7 +25,7 @@ let package = Package(
         .target(name: "HelpMedia", dependencies: ["HelpLogic"], path: "Sources/HelpMedia"),
         // Colours and small parts of both programs.
         .target(name: "SelfLook", dependencies: ["HelpLogic"], path: "Sources/Shared"),
-        .target(name: "AdminLogic", path: "Sources/AdminLogic"),
+        .target(name: "AdminLogic", dependencies: ["HelpLogic"], path: "Sources/AdminLogic"),
         .target(name: "AdminMedia", dependencies: ["AdminLogic", "HelpLogic"], path: "Sources/AdminMedia"),
         .executableTarget(
             name: "SelfRemoteHilfe",
@@ -51,7 +51,7 @@ let package = Package(
         ),
         .testTarget(name: "HelpLogicTests", dependencies: ["HelpLogic"], path: "Tests/HelpLogicTests"),
         .testTarget(name: "HelpMediaTests", dependencies: ["HelpMedia"], path: "Tests/HelpMediaTests"),
-        .testTarget(name: "AdminLogicTests", dependencies: ["AdminLogic"], path: "Tests/AdminLogicTests"),
+        .testTarget(name: "AdminLogicTests", dependencies: ["AdminLogic", "HelpLogic"], path: "Tests/AdminLogicTests"),
         .testTarget(name: "AdminMediaTests", dependencies: ["AdminMedia", "AdminLogic", "HelpMedia"], path: "Tests/AdminMediaTests"),
     ],
     swiftLanguageModes: [.v5]

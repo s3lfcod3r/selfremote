@@ -25,6 +25,11 @@ final class HelpController {
             self?.update()
         }
         model.onEnd = { [weak self] in self?.finish(.person) }
+        model.onToolAnswer = { [weak self] tool, isAllowed in
+            self?.session?.answer(tool, isAllowed: isAllowed)
+            self?.update()
+        }
+        model.chat.onSend = { [weak self] text in self?.session?.write(text) ?? false }
         model.onRestart = { [weak self] in
             self?.log.note(.newNumber)
             self?.start()
@@ -49,6 +54,7 @@ final class HelpController {
         do {
             let session = try HelpSession()
             session.onStoppedByPerson = { [weak self] in self?.finish(.menu) }
+            session.onText = { [weak self] text in self?.model.receive(text) }
             self.session = session
         } catch {
             log.note(.problem(.core, code: (error as? CoreBridge.StartError)?.step ?? 0))
@@ -63,6 +69,7 @@ final class HelpController {
         timer = nil
         session?.stop()
         session = nil
+        model.chat.clear()
     }
 
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
@@ -89,13 +96,27 @@ final class HelpController {
         case .running:
             let since = runningSince ?? Self.now()
             runningSince = since
+            let question = followQuestion(session, status)
             model.show(HelpScreen(view: .running, control: status.control, isInputBlocked: status.control && !Permissions.canControl,
-                                  seconds: Int(Self.now() - since), interrupted: status.interrupted))
+                                  seconds: Int(Self.now() - since), interrupted: status.interrupted, question: question))
         case .over:
             finish(hasDeclined ? .person : wasInterrupted ? .timeout : .helper)
         case .ready:
             model.show(waiting(session, status.network))
         }
+    }
+
+    private func followQuestion(_ session: HelpSession, _ status: HelpStatus) -> HelpStatus.Tool? {
+        guard let question = status.question else { return nil }
+        guard question == .info else {
+            session.answer(question, isAllowed: false)
+            return nil
+        }
+        if model.screen.question != question {
+            log.note(.tool(.info, .asked))
+            session.questionOpens()
+        }
+        return question
     }
 
     /// Writes down what is different from the last look.

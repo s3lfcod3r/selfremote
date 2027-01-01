@@ -1,9 +1,13 @@
 //! The window: first the numbers and computers, then the screen of the other one.
+mod assist;
+mod chat;
 mod console;
+mod facts;
 mod home;
 #[allow(dead_code, reason = "shared with the help program")]
 #[path = "../../../selfremote-linux/src/ui/icons.rs"]
 mod icons;
+mod ink;
 mod live;
 mod parts;
 mod screen;
@@ -21,7 +25,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use iced::keyboard::{self, key::Named, Key};
 use iced::widget::image::Handle;
 use iced::window::{self, Id, UserAttention};
-use iced::{event, Event, Size, Subscription, Task};
+use iced::{event, mouse, Event, Size, Subscription, Task};
 use tokio::sync::Notify;
 
 use crate::bridge::{Core, Unlock};
@@ -65,7 +69,7 @@ pub enum Page { NoServer, NoStorage, Locked, Home, Calling, Live, Result { title
 
 /// Who gets what is typed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Keyboard { Screen, Console }
+pub enum Keyboard { Screen, Console, Chat }
 
 #[derive(Clone, Debug)]
 pub enum Message {
@@ -118,9 +122,10 @@ pub enum Message {
     ConsolePasteNow(Option<String>),
     CopyText(String),
     RestartConsole,
+    Assist(assist::Act),
 }
 
-enum Answer { Choice(Purpose, Choice), Saved(Saving), Online(String) }
+enum Answer { Choice(Purpose, Choice), Saved(Saving), Photo(Saving), Online(String) }
 
 #[derive(Clone, Default)]
 struct Answers(Arc<Mutex<Vec<Answer>>>);
@@ -164,6 +169,7 @@ pub struct App {
     pub has_keys_pane: bool,
     pub is_full_screen: bool,
     pub is_focused: bool,
+    pub helping: assist::Helping,
     core: Option<Arc<Core>>,
     folder: PathBuf,
     desk: Option<Desk>,
@@ -224,7 +230,7 @@ impl App {
         let mut app = Self {
             page: Page::NoServer, server: String::new(), device_key: String::new(), is_copied: false, key_note: None, number: String::new(), book: None, book_note: None,
             online: None, is_adding: false, new_name: String::new(), new_number: String::new(), call_name: String::new(), typed: None, saving: Saving::Idle, is_dark: true,
-            logo, session: None, shown: None, keyboard: Keyboard::Screen, has_keys_pane: false, is_full_screen: false, is_focused: true, core: None, folder: PathBuf::new(),
+            logo, session: None, shown: None, keyboard: Keyboard::Screen, has_keys_pane: false, is_full_screen: false, is_focused: true, helping: Default::default(), core: None, folder: PathBuf::new(),
             desk: Desk::start(), answers: Answers::default(), window: None, scale: 1.0, screen_size: Size::ZERO, last_call: Default::default(), copied_at: None,
             last_look: None, last_pick: None, last_clipboard: Instant::now(), dropped: Vec::new(),
         };
@@ -262,6 +268,7 @@ impl App {
                 Event::Window(window::Event::Focused) => Some(Message::Focused(true)),
                 Event::Window(window::Event::Unfocused) => Some(Message::Focused(false)),
                 Event::Window(window::Event::FileDropped(path)) => Some(Message::Dropped(path)),
+                Event::Mouse(mouse::Event::ButtonPressed(_)) => Some(Message::Assist(assist::Act::Clicked)),
                 Event::Keyboard(keyboard::Event::KeyPressed { key: Key::Named(Named::Tab), modifiers, .. }) if status == event::Status::Ignored =>
                     Some(Message::NextField { back: modifiers.shift() }),
                 _ => None,
@@ -276,7 +283,7 @@ impl App {
         if was_live == is_live { return task; }
         if let Some(desk) = &self.desk { desk.keep_awake(is_live); }
         (self.is_full_screen, self.has_keys_pane, self.keyboard, self.typed, self.saving) = (false, false, Keyboard::Screen, None, Saving::Idle);
-        self.shown = None;
+        (self.shown, self.helping) = (None, Default::default());
         let size = if is_live { LIVE_SIZE } else { HOME_SIZE };
         Task::batch([task, self.on_window(|id| window::set_mode(id, window::Mode::Windowed).chain(window::resize(id, size)))])
     }
@@ -330,6 +337,7 @@ impl App {
             Message::Keyboard(keyboard) => self.keyboard = keyboard,
             Message::Paste(stroke) => return iced::clipboard::read().map(move |text| Message::PasteNow(stroke, text)),
             Message::ConsolePaste => return iced::clipboard::read().map(Message::ConsolePasteNow),
+            Message::Assist(act) => return self.act(act),
             Message::CopyText(text) => return iced::clipboard::write(text),
             other => return self.handle_live(other),
         }
@@ -400,6 +408,7 @@ impl App {
         for answer in self.answers.take() {
             match answer {
                 Answer::Saved(saving) => self.saving = saving,
+                Answer::Photo(saving) => self.helping.photo_saved(saving),
                 Answer::Online(answer) => if let Some(online) = book::online(&answer) { self.online = Some(online); },
                 Answer::Choice(purpose, Choice::Picked(places)) => self.use_places(purpose, places),
                 Answer::Choice(_, Choice::Cancelled) => {}
@@ -408,16 +417,23 @@ impl App {
         }
         let Some(session) = &mut self.session else { return Task::none() };
         let copied = session.advance(Instant::now());
+        // After a restart the computer has another number.
+        self.last_call.0.clone_from(&session.number);
         if let Some(ending) = session.ending() {
             self.session = None;
             self.finish(ending);
             return Task::none();
         }
-        if session.stage == Stage::Open { self.page = Page::Live; }
+        match session.stage {
+            Stage::Open => self.page = Page::Live,
+            Stage::Returning => self.page = Page::Calling,
+            _ => {}
+        }
         if let Some(picture) = session.take_picture() {
             (session.picture_size, session.has_picture) = (picture.picture, true);
             self.shown = Some(Shown { handle: Handle::from_rgba(picture.size.0, picture.size.1, picture.pixels), picture: picture.picture });
         }
+        self.follow_session();
         Task::batch(copied.into_iter().map(iced::clipboard::write))
     }
 
@@ -552,6 +568,7 @@ impl App {
             Ending::Person => self.go_home(),
             Ending::OtherPerson => self.page = Page::Result { title: texts::ended_title().into(), text: texts::other_ended_text().into() },
             Ending::Lost => self.page = Page::Result { title: texts::ended_title().into(), text: texts::lost_text().into() },
+            Ending::NotBack => self.page = Page::Result { title: texts::not_back_title().into(), text: texts::not_back().into() },
             Ending::Refused(refusal) => {
                 let (title, text) = texts::refusal(refusal);
                 self.page = Page::Result { title, text };

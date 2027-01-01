@@ -95,5 +95,37 @@ Check("the same problem at once counts once", before + 1, log.Text("help-windows
 for (int i = 0; i < 3000; i++) log.Note(LogWord.Congested);
 Check("log keeps the last 2000 lines", true, log.Text("x", "1").Split('\n').Length is > 2000 and < 2015);
 
+// The helping tools: what comes from outside is checked, what goes out keeps its limits.
+Check("card address", "0a:1b:2c:3d:4e:5f", AssistRules.NormalMac(" 0A-1B-2C-3D-4E-5F ") ?? "");
+foreach (string bad in new[] { "", "0a:1b:2c", "00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff", "zz:1b:2c:3d:4e:5f", "0a:1b:2c:3d:4e:5f:6a" })
+    Check($"no card address <{bad}>", true, AssistRules.NormalMac(bad) == null);
+Check("no more than four cards", 4, AssistRules.WakeMacs(Enumerable.Range(1, 9).Select(i => $"02:00:00:00:00:0{i}")).Count);
+Check("the same card once", 1, AssistRules.WakeMacs(new[] { "02:00:00:00:00:01", "02-00-00-00-00-01", null }).Count);
+Check("return number", "123456789", AssistRules.ReturnNumber("123456789"));
+foreach (string bad in new[] { "12345678", "1234567890", "12345678a", "١٢٣٤٥٦٧٨٩" })
+    Check($"no return number <{bad}>", "", AssistRules.ReturnNumber(bad));
+Check("chat text is trimmed", "a\nb", AssistRules.ChatText("  a\r\nb \n"));
+Check("chat text is limited", AssistRules.MaxChatLength, AssistRules.ChatText(new string('x', 5000)).Length);
+Check("no half character", AssistRules.MaxChatLength - 1, AssistRules.ChatText(new string('x', AssistRules.MaxChatLength - 1) + "😀").Length);
+Check("screenshot name", "SelfRemote-2027-01-02-030405.png", AssistRules.ScreenshotName(new DateTime(2027, 1, 2, 3, 4, 5)));
+Check("size", "1.5 GB", AssistRules.Size(1_610_612_736, System.Globalization.CultureInfo.InvariantCulture));
+Check("uptime", (2, 3, 4), AssistRules.Uptime(2 * 86400 + 3 * 3600 + 4 * 60 + 5));
+
+var stroke = new StrokeBuffer();
+Check("nothing to send", 0, stroke.Take(done: true).Count);
+stroke.Begin(-1, 2);
+var parts = stroke.Take(done: true);
+Check("a click is one point inside", true, parts.Count == 1 && parts[0].Done && parts[0].Points.SequenceEqual(new[] { 0f, 1f }));
+stroke.Begin(0, 0);
+uint firstLine = stroke.Take(done: false)[0].Id;
+Check("the next line has its own id", true, firstLine != parts[0].Id);
+Check("no news, no message", 0, stroke.Take(done: false).Count);
+for (int i = 0; i < 9_000; i++) stroke.Add(0.5, 0.5);
+parts = stroke.Take(done: false).Concat(stroke.Take(done: true)).ToList();
+Check("parts keep the limit", true, parts.All(p => p.Points.Count <= 2 * StrokeBuffer.MaxPointsPerPart));
+Check("lines keep the limit", true, parts.GroupBy(p => p.Id).All(l => l.Sum(p => p.Points.Count) <= 2 * StrokeBuffer.MaxPointsPerStroke));
+Check("every line ends once", true, parts.GroupBy(p => p.Id).All(l => l.Count(p => p.Done) == 1 && l.Last().Done));
+Check("the line is over", false, stroke.IsActive);
+
 Console.WriteLine(failed == 0 ? "All checks passed." : $"{failed} checks failed.");
 return failed;

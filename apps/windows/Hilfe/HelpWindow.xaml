@@ -178,6 +178,18 @@
                                 <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
                                 <TextBlock x:Name="TerminalText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
                             </DockPanel>
+                            <DockPanel x:Name="RightsRow" Margin="0,12,0,0">
+                                <Button x:Name="RightsButton" DockPanel.Dock="Right" Style="{StaticResource PlainButton}" Padding="12,6" MinHeight="0" FontSize="14" Content="{x:Static t:Texts.Block}" Click="OnRightsOff" />
+                                <Viewbox Width="20" Height="20" Margin="0,0,10,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconShield}" /></Viewbox>
+                                <TextBlock x:Name="RightsText" FontSize="14" VerticalAlignment="Center" TextWrapping="Wrap" />
+                            </DockPanel>
+                            <Button x:Name="ChatButton" Style="{StaticResource PlainButton}" Margin="0,16,0,0" MinHeight="40" FontSize="14" Click="OnChat">
+                                <StackPanel Orientation="Horizontal">
+                                    <Viewbox Width="18" Height="18" Margin="0,0,8,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconChat}" /></Viewbox>
+                                    <TextBlock x:Name="ChatLabel" AutomationProperties.LiveSetting="Polite" Text="{x:Static t:Texts.Messages}" />
+                                    <Ellipse x:Name="ChatDot" Width="8" Height="8" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed" Fill="{DynamicResource AccentBrush}" />
+                                </StackPanel>
+                            </Button>
                             <TextBlock x:Name="LiveLogPanel" Margin="0,16,0,0" FontSize="13" TextWrapping="Wrap" TextAlignment="Center" AutomationProperties.LiveSetting="Polite" Foreground="{DynamicResource TextSecondary}">
                                 <Hyperlink Click="OnSaveLog" Foreground="{DynamicResource AccentText}"><Run Text="{x:Static t:Texts.SaveLog}" /></Hyperlink><Run x:Name="LiveLogText" />
                             </TextBlock>
@@ -197,6 +209,8 @@
                     <Viewbox Width="18" Height="18"><Path Style="{StaticResource Icon}" Data="{StaticResource IconUnfold}" /></Viewbox>
                 </Button>
                 <Viewbox x:Name="SmallMic" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.MicrophoneOn}"><Path Style="{StaticResource Icon}" Stroke="{DynamicResource AccentText}" Data="{StaticResource IconMic}" /></Viewbox>
+                <Viewbox x:Name="SmallChat" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.NewMessage}"><Path Style="{StaticResource Icon}" Stroke="{DynamicResource AccentText}" Data="{StaticResource IconChat}" /></Viewbox>
+                <Viewbox x:Name="SmallRights" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.RightsAllowed}"><Path Style="{StaticResource Icon}" Data="{StaticResource IconShield}" /></Viewbox>
                 <Viewbox x:Name="SmallTerminal" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.TerminalOpen}"><Path Style="{StaticResource Icon}" Data="{StaticResource IconTerminal}" /></Viewbox>
                 <Viewbox x:Name="SmallFiles" DockPanel.Dock="Right" Width="18" Height="18" Margin="6,0,0,0" ToolTip="{x:Static t:Texts.FilesOpen}"><Path Style="{StaticResource Icon}" Data="{StaticResource IconFile}" /></Viewbox>
                 <TextBlock x:Name="SmallElapsed" FontFamily="{StaticResource MonoFont}" FontSize="14" VerticalAlignment="Center" />

@@ -21,6 +21,7 @@ final class HelpSession {
     private var input: InputInjector!
     private var clipboard: ClipboardSync!
     private var pointer: PointerShape!
+    private var assist: HelpAssist!
     private let awake = KeepAwake(reason: Texts.awakeReason)
     private var screenObserver: (any NSObjectProtocol)?
     private var isStopped = false
@@ -44,8 +45,11 @@ final class HelpSession {
             onSound: { [weak bridge] data, timeUs in
                 bridge?.sendSound(data, channels: SoundEncoder.channels, rate: SoundEncoder.sampleRate, timeUs: timeUs)
             },
-            onScreen: { [weak self] size in
-                DispatchQueue.main.async { [weak self] in self?.describeScreen(size) }
+            onScreen: { [weak self] display, size in
+                DispatchQueue.main.async { [weak self] in
+                    self?.assist.recorded(display)
+                    self?.describeScreen(size)
+                }
             },
             onStoppedByPerson: { [weak self] in
                 DispatchQueue.main.async { [weak self] in self?.onStoppedByPerson?() }
@@ -59,6 +63,7 @@ final class HelpSession {
         self.input = input
         clipboard = ClipboardSync { [weak bridge] text, hash in bridge?.sendClipboard(text, hash: hash) }
         pointer = PointerShape { [weak bridge] kind in bridge?.sendCursor(kind) }
+        assist = HelpAssist(bridge: bridge, screen: screen, input: input)
 
         relay.set { [weak self, weak input] event in
             switch event.type {
@@ -78,7 +83,10 @@ final class HelpSession {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.screen.screenChanged() }
+            MainActor.assumeIsolated {
+                self?.screen.screenChanged()
+                self?.assist.screensChanged()
+            }
         }
     }
 
@@ -95,6 +103,31 @@ final class HelpSession {
         guard !isStopped else { return }
         bridge.setControl(isAllowed)
         followControl()
+    }
+
+    // MARK: - Chat and questions
+
+    var onText: ((String) -> Void)? {
+        get { assist.onText }
+        set { assist.onText = newValue }
+    }
+
+    func write(_ text: String) -> Bool { !isStopped && assist.write(text) }
+
+    /// Nothing may stay pressed while the person is asked: the "key up" of the other side does not arrive then.
+    func questionOpens() {
+        input.releaseAll()
+        assist.questionOpens()
+    }
+
+    func answer(_ tool: HelpStatus.Tool, isAllowed: Bool) {
+        guard !isStopped else { return }
+        guard tool == .info else {
+            // This program offers nothing else, so nobody is asked about it.
+            _ = bridge.setTool(tool, false)
+            return
+        }
+        assist.answerInfo(isAllowed: isAllowed)
     }
 
     /// Ends the session at once and makes the number worthless.
@@ -115,6 +148,7 @@ final class HelpSession {
         pointer.stop()
         awake.set(false)
         input.releaseAll()
+        assist.disconnected()
     }
 
     private func followControl() {
@@ -138,6 +172,7 @@ final class HelpSession {
             screen.resetConditions()
             followControl()
             sendApps()
+            assist.connected()
         } else if message.contains("disconnected") {
             stopStreams()
         }
@@ -172,6 +207,8 @@ final class HelpSession {
             screen.setSound(event.audioEnabled ?? true)
         case "list_apps_req":
             sendApps()
+        case "assist":
+            if let message = event.assist { assist.receive(message) }
         default:
             // Files, command line, single windows and voice do not exist here.
             break

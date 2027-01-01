@@ -15,6 +15,8 @@ pub const FOLD: &str = "M6,10L12,16L18,10";
 pub const UNFOLD: &str = "M6,14L12,8L18,14";
 pub const GRIP: &str = "M9,6H9.01 M15,6H15.01 M9,12H9.01 M15,12H15.01 M9,18H9.01 M15,18H15.01";
 pub const CLOSE: &str = "M6,6L18,18 M18,6L6,18";
+pub const CHAT: &str = "M4,5H20V16H9L4,20Z";
+pub const INFO: &str = "M12,3A9,9 0 1 1 12,21A9,9 0 1 1 12,3Z M12,11V16 M12,8H12.01";
 
 fn hex(c: Color) -> String {
     let [r, g, b, _] = c.into_rgba8();

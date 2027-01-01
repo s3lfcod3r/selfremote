@@ -15,6 +15,8 @@ const CHECKS = [
 const THEMES = [["auto", "Automatisch"], ["light", "Hell"], ["dark", "Dunkel"]];
 
 const section = (title, extra = "") => html`<div class="sec"><h2>${title}</h2>${extra}</div>`;
+/** True while this page tries to reach a computer. */
+export const isCalling = ({ phase }) => ["search", "ask", "restart"].includes(phase);
 const isFine = (check) => check?.steps.every(Boolean);
 
 function dial(view) {
@@ -25,10 +27,12 @@ function dial(view) {
   if (!device) {
     return html`<div class="note">${icon("lock")}<p><b>Dieser Browser ist noch nicht freigeschaltet</b>Dafür brauchst du nur dein Passwort.</p><button class="btn pri" data-a="dialog:unlock">Freischalten</button></div>`;
   }
-  if (call.phase === "search" || call.phase === "ask") {
-    const [head, text] = call.phase === "ask"
-      ? ["Warte auf Erlaubnis", "Die andere Person muss jetzt auf „Erlauben“ drücken."]
-      : ["Verbindung wird aufgebaut", call.name];
+  if (isCalling(call)) {
+    const [head, text] = {
+      search: ["Verbindung wird aufgebaut", call.name],
+      ask: ["Warte auf Erlaubnis", "Die andere Person muss jetzt auf „Erlauben“ drücken."],
+      restart: ["Der Computer startet neu", "Sobald die Person sich angemeldet hat, wird sie wieder gefragt. Diese Seite verbindet sich bis zu 15 Minuten lang von selbst. Lass sie so lange offen."],
+    }[call.phase];
     return html`<div class="wait" role="status"><i class="spin"></i><span class="grow"><b>${head}</b><br><span class="dim">${text}</span></span><button class="btn" data-a="cancel">Abbrechen</button></div>`;
   }
   if (call.phase === "failed") {
@@ -39,7 +43,7 @@ function dial(view) {
 }
 
 function computer(view, { code, name, online, changed }) {
-  const may = view.server.browserControl && view.device && !["search", "ask"].includes(view.call.phase);
+  const may = view.server.browserControl && view.device && !isCalling(view.call);
   const state = changed ? "Unter dieser Nummer meldet sich jetzt ein anderer Computer" : spaced(code);
   return html`<div class="li">${icon("pc")}<span class="grow">${name}<small>${state}</small></span>
     <span class="st"><i class="dot ${changed ? "warn" : online ? "" : "off"}"></i>${online ? "Online" : "Offline"}</span>
