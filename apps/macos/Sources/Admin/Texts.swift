@@ -1,10 +1,12 @@
 import AdminLogic
 import Foundation
+import HelpLogic
 
-/// German on German computers, English everywhere else.
+/// What the program says, in German and English. The other languages stand in languages/admin-mac.tsv.
 enum Texts {
-    static let isGerman = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") ?? false
-    static func pick(_ german: String, _ english: String) -> String { isGerman ? german : english }
+    private static let languages = Languages(bundle: .main)
+    static var language: String { languages.code }
+    static func pick(_ german: String, _ english: String, _ values: Any...) -> String { languages.pick(german, english, values) }
 
     static let programName = "SelfRemote Admin"
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
@@ -39,16 +41,16 @@ enum Texts {
         "The program cannot save anything in your folder “Library/Application Support”. Check the free space and open it again.")
     static let lockedTitle = pick("Einmal freischalten", "Unlock it once")
     static func locked(_ server: String) -> String {
-        pick("Dieses Programm gehört zu \(server) und muss auf diesem Mac einmal freigeschaltet werden.",
-             "This program belongs to \(server) and has to be unlocked once on this Mac.")
+        pick("Dieses Programm gehört zu {0} und muss auf diesem Mac einmal freigeschaltet werden.",
+             "This program belongs to {0} and has to be unlocked once on this Mac.", server)
     }
-    static let lockedSteps = isGerman
-        ? ["Kopiere die Gerätekennung.",
-           "Öffne in der Web-Oberfläche deines Servers „Geräte“, dann „Admin-Programm freischalten“, und füge sie dort ein.",
-           "Wähle hier die Datei aus, die du dort bekommst."]
-        : ["Copy the device key.",
-           "In the web interface of your server open “Geräte” (devices), then “Admin-Programm freischalten” (unlock), and paste it there.",
-           "Choose the file you get there."]
+    static let lockedSteps = [
+        pick("Kopiere die Gerätekennung.",
+             "Copy the device key."),
+        pick("Öffne in der Web-Oberfläche deines Servers „Geräte“, dann „Admin-Programm freischalten“, und füge sie dort ein.",
+             "In the web interface of your server open “Devices”, then “Unlock admin program”, and paste it there."),
+        pick("Wähle hier die Datei aus, die du dort bekommst.",
+             "Choose the file you get there.")]
     static let deviceKey = pick("Gerätekennung", "Device key")
     static let copyKey = pick("Gerätekennung kopieren", "Copy device key")
     static let copied = pick("Kopiert", "Copied")
@@ -119,11 +121,11 @@ enum Texts {
     static let quiet = pick("Gerät antwortet gerade nicht, Bild steht", "The device does not answer, the picture stands still")
     static let waitingForPicture = pick("Warte auf das Bild", "Waiting for the picture")
     static let resuming = pick("Verbindung unterbrochen, wird wiederhergestellt", "Connection interrupted, reconnecting")
-    static func fps(_ count: Int) -> String { pick("\(count) Bilder/s", "\(count) fps") }
+    static func fps(_ count: Int) -> String { pick("{0} Bilder/s", "{0} fps", count) }
     static func viewOnly(_ system: RemoteSystem) -> String {
         if system == .android {
             return pick("Du kannst gerade nur zusehen. Auf dem anderen Gerät ist das Bedienen noch nicht eingeschaltet: dort „SelfRemote Hilfe“ öffnen und den Schritten folgen.",
-                        "You can only watch right now. Control is not switched on yet on the other device: open “SelfRemote Hilfe” there and follow the steps.")
+                        "You can only watch right now. Control is not switched on yet on the other device: open “SelfRemote Help” there and follow the steps.")
         }
         return system == .mac
             ? pick("Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt, oder macOS fragt dort noch danach. Beides lässt sich im Hilfe-Programm ändern.",
@@ -132,7 +134,7 @@ enum Texts {
                    "You can only watch right now. The other person has not allowed control and can switch it on in the help program.")
     }
     static let logSavedShort = pick("Protokoll gespeichert", "Log saved")
-    static func screen(of name: String) -> String { pick("Bildschirm von \(name)", "Screen of \(name)") }
+    static func screen(of name: String) -> String { pick("Bildschirm von {0}", "Screen of {0}", name) }
     static let quality = pick("Bildqualität", "Picture quality")
     static func quality(_ quality: PictureQuality) -> String {
         switch quality {
@@ -169,9 +171,9 @@ enum Texts {
     static let sendHint = pick("Öffne zuerst den Ordner, in den die Datei soll.", "First open the folder the file should go to.")
     static let dropHint = pick("Du kannst Dateien auch aus dem Finder hierher ziehen.", "You can also drag files here from the Finder.")
     static let fetchTo = pick("Hierher holen", "Fetch to this folder")
-    static func arrived(_ count: Int) -> String { count == 1 ? pick("Angekommen", "Done") : pick("\(count) Einträge sind angekommen", "\(count) items have arrived") }
+    static func arrived(_ count: Int) -> String { count == 1 ? pick("Angekommen", "Done") : pick("{0} Einträge sind angekommen", "{0} items have arrived", count) }
     static func failed(_ failed: Int, of all: Int) -> String {
-        pick("\(failed) von \(all) wurden nicht übertragen", "\(failed) of \(all) were not transferred")
+        pick("{0} von {1} wurden nicht übertragen", "{0} of {1} were not transferred", failed, all)
     }
     static func place(_ place: RemotePlace) -> String {
         switch place.kind {

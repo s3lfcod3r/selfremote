@@ -12,7 +12,7 @@
     <key>CFBundleVersion</key><string>@VERSION@</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleLocalizations</key><array><string>en</string><string>de</string></array>
+    <key>CFBundleLocalizations</key><array><string>en</string><string>de</string><string>fr</string><string>it</string><string>es</string><string>pt</string><string>nl</string><string>pl</string><string>cs</string><string>da</string><string>sv</string><string>fi</string></array>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSPrincipalClass</key><string>NSApplication</string>

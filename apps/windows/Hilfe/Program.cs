@@ -32,8 +32,8 @@ public static class Program
         }
 
 #if PICTURES
-        // The draft and the reader of these pictures are German.
-        Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+        // The pictures are in German unless another language is named.
+        Thread.CurrentThread.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo(args.Length == 3 ? args[2] : "de-DE");
 #endif
         Win32Interop.SetCurrentProcessExplicitAppUserModelID(AppModelId);
         var app = new System.Windows.Application { ShutdownMode = ShutdownMode.OnMainWindowClose };
@@ -41,7 +41,7 @@ public static class Program
         ThemeManager.Initialize("system");
 
 #if PICTURES
-        if (args.Length == 2 && args[0] == "--pictures") return Pictures.WriteAll(app, args[1]);
+        if (args.Length is 2 or 3 && args[0] == "--pictures") return Pictures.WriteAll(app, args[1]);
 #endif
 
         LogFile.OfferAfterCrash();

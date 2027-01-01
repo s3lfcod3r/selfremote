@@ -56,7 +56,7 @@ extension Texts {
     static func screen(_ number: Int, _ screen: AssistScreen) -> String {
         let size = screen.width > 0 && screen.height > 0 ? "\(screen.width) × \(screen.height)" : ""
         let more = [screen.isMain ? pick("Hauptbildschirm", "main screen") : "", screen.name, size].filter { !$0.isEmpty }
-        let name = pick("Bildschirm \(number)", "Screen \(number)")
+        let name = pick("Bildschirm {0}", "Screen {0}", number)
         return more.isEmpty ? name : "\(name): \(more.joined(separator: ", "))"
     }
 
@@ -67,7 +67,7 @@ extension Texts {
         func part(_ free: UInt64, _ total: UInt64, _ style: ByteCountFormatStyle.Style) -> String {
             guard Facts.isPlausible(free: free, of: total) else { return "" }
             let (left, all) = (size(free, style), size(total, style))
-            return pick("\(left) frei von \(all)", "\(left) free of \(all)")
+            return pick("{0} frei von {1}", "{0} free of {1}", left, all)
         }
         var all: [(name: String, text: String)] = [
             (name: "System", text: facts.system),
@@ -76,7 +76,7 @@ extension Texts {
             (name: pick("Arbeitsspeicher", "Memory"), text: part(facts.memoryFreeBytes, facts.memoryBytes, .memory)),
         ]
         for one in facts.disks {
-            all.append((name: pick("Laufwerk \(one.name)", "Disk \(one.name)"), text: part(one.freeBytes, one.totalBytes, disk)))
+            all.append((name: pick("Laufwerk {0}", "Disk {0}", one.name), text: part(one.freeBytes, one.totalBytes, disk)))
         }
         if facts.runningS > 0 { all.append((name: pick("Läuft seit", "Running for"), text: time(Facts.running(facts.runningS)))) }
         return all.filter { !$0.text.isEmpty }
@@ -88,10 +88,10 @@ extension Texts {
 
     private static func time(_ running: Facts.Running) -> String {
         if running.days > 0 {
-            return pick("\(running.days) \(running.days == 1 ? "Tag" : "Tage"), \(running.hours) Std.",
-                        "\(running.days) \(running.days == 1 ? "day" : "days"), \(running.hours) h")
+            return running.days == 1 ? pick("1 Tag, {0} h", "1 day, {0} h", running.hours)
+                : pick("{0} Tage, {1} h", "{0} days, {1} h", running.days, running.hours)
         }
-        return running.hours > 0 ? pick("\(running.hours) Std. \(running.minutes) Min.", "\(running.hours) h \(running.minutes) min")
+        return running.hours > 0 ? pick("{0} Std. {1} Min.", "{0} h {1} min", running.hours, running.minutes)
             : "\(running.minutes) \(pick("Min.", "min"))"
     }
 }

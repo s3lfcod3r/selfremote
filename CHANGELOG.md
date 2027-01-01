@@ -7,6 +7,14 @@ Neueste Version zuerst.
 
 ---
 
+## 1.7.0 · January 2027
+- 🇬🇧 New: 12 languages in all programs and in the web interface. Besides German and English these are French, Italian, Spanish, Portuguese, Dutch, Polish, Czech, Danish, Swedish and Finnish. The language of the system or browser is used by itself, English everywhere else.
+- 🇩🇪 Neu: 12 Sprachen in allen Programmen und in der Web-Oberfläche. Neben Deutsch und Englisch sind das Französisch, Italienisch, Spanisch, Portugiesisch, Niederländisch, Polnisch, Tschechisch, Dänisch, Schwedisch und Finnisch. Es gilt automatisch die Sprache des Systems oder Browsers, überall sonst Englisch.
+- 🇬🇧 The web interface was German only, now it is in English too. In the admin program for Windows you can also choose the language yourself.
+- 🇩🇪 Die Web-Oberfläche gab es bisher nur auf Deutsch. Im Admin-Programm für Windows lässt sich die Sprache auch selbst wählen.
+- 🇬🇧 Help program for Windows: the note under “View and control” was cut off when you were asked for permission. Now you can read all of it.
+- 🇩🇪 Hilfe-Programm für Windows: Bei der Frage nach der Erlaubnis war der Hinweis unter „Sehen und steuern“ abgeschnitten. Jetzt ist er ganz zu lesen.
+
 ## 1.6.0 · January 2027
 - 🇬🇧 New during a session: switch between the screens of the other computer, draw on its screen to point something out, write messages to each other, and save the picture as a file. Drawing and messages also work with “View only”.
 - 🇩🇪 Neu in der Sitzung: zwischen den Bildschirmen des anderen Computers wechseln, auf seinem Bildschirm etwas zeigen und einzeichnen, euch Nachrichten schreiben und das Bild als Datei speichern. Zeichnen und Nachrichten gehen auch bei „Nur zusehen“.

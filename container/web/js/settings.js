@@ -1,10 +1,11 @@
 // What this browser remembers about the comfort of a session, and the lock
 // that keeps its screen on.
+import { t } from "./i18n.js";
 const PRESETS = {
-  auto: { name: "Automatisch", mode: 0, edge: 0, fps: 0, kbps: 0 },
-  sharp: { name: "Scharf", mode: 1, edge: 2560, fps: 60, kbps: 8500 },
-  balanced: { name: "Ausgewogen", mode: 2, edge: 1920, fps: 45, kbps: 3400 },
-  saving: { name: "Sparsam", mode: 3, edge: 1280, fps: 30, kbps: 1500 },
+  auto: { name: t("Automatisch"), mode: 0, edge: 0, fps: 0, kbps: 0 },
+  sharp: { name: t("Scharf"), mode: 1, edge: 2560, fps: 60, kbps: 8500 },
+  balanced: { name: t("Ausgewogen"), mode: 2, edge: 1920, fps: 45, kbps: 3400 },
+  saving: { name: t("Sparsam"), mode: 3, edge: 1280, fps: 30, kbps: 1500 },
 };
 export const QUALITIES = Object.entries(PRESETS).map(([id, { name }]) => ({ id, name }));
 

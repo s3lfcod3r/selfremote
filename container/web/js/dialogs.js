@@ -1,8 +1,9 @@
 // Small windows on top of the page.
+import { t } from "./i18n.js";
 import { html, icon } from "./markup.js";
 import { newPassword } from "./pages.js";
 
-const DAYS = [[1, "1 Tag"], [7, "7 Tage"], [30, "30 Tage"]];
+const DAYS = [[1, t("1 Tag")], [7, t("7 Tage")], [30, t("30 Tage")]];
 const cancel = html`<button class="btn" type="button" data-a="close">Abbrechen</button>`;
 const problem = (d) => html`<p class="err" role="alert">${d.error}</p>`;
 
@@ -19,8 +20,8 @@ const DIALOGS = {
     <div class="btns">${cancel}<button class="btn pri" ${d.busy ? "disabled" : ""}>Freischalten</button></div></form>`,
   block: (d) => html`<h2>${d.name} sperren?</h2><p>Dein Server lässt dieses Gerät ab sofort nicht mehr durch. Eine Verbindung, die gerade direkt läuft, kann noch weitergehen, bis jemand sie beendet.</p><p>Zum Entsperren brauchst du dein Passwort.</p>
     <form data-f="block">${problem(d)}<div class="btns">${cancel}<button class="btn bad" ${d.busy ? "disabled" : ""}>Sperren</button></div></form>`,
-  everywhere: withPassword((d) => `${d.name} überall sperren`, "Damit erfahren auch die Computer selbst von der Sperre, sobald sie sich wieder melden. Sinnvoll, wenn ein Gerät verloren ging.", "Überall sperren", true),
-  allow: withPassword((d) => `${d.name} entsperren`, "Danach darf dieses Gerät wieder steuern.", "Entsperren"),
+  everywhere: withPassword((d) => t("{0} überall sperren", d.name), t("Damit erfahren auch die Computer selbst von der Sperre, sobald sie sich wieder melden. Sinnvoll, wenn ein Gerät verloren ging."), t("Überall sperren"), true),
+  allow: withPassword((d) => t("{0} entsperren", d.name), t("Danach darf dieses Gerät wieder steuern."), t("Entsperren")),
   computer: (d) => html`<h2>Rechner hinzufügen</h2><p>Die Nummer steht am anderen Computer im Fenster von SelfRemote. Ohne „Erlauben“ geht es nur, wenn SelfRemote dort fest installiert ist.</p>
     <form data-f="computer"><div class="fld"><label for="cname">Name</label><input class="inp" id="cname" required maxlength="30" placeholder="Zum Beispiel Büro-PC"></div><div class="fld"><label for="ccode">Nummer</label><input class="inp num" id="ccode" required inputmode="numeric" autocomplete="off" pattern="\\s*([0-9]\\s*){9}" title="Neun Ziffern" placeholder="000 000 000"></div>${problem(d)}
     <div class="btns">${cancel}<button class="btn pri">Hinzufügen</button></div></form>`,
@@ -39,7 +40,7 @@ const DIALOGS = {
   password: (d) => html`<h2>Passwort ändern</h2><p>Alle anderen Geräte werden dabei abgemeldet.</p>
     <form data-f="password"><div class="fld"><label for="pold">Bisheriges Passwort</label><input class="inp" id="pold" type="password" autocomplete="current-password" required></div>${newPassword}${problem(d)}
     <div class="btns">${cancel}<button class="btn pri" ${d.busy ? "disabled" : ""}>Speichern</button></div></form>`,
-  backup: withPassword(() => "Sicherung speichern", "Mit dieser Datei legst du ein neues Passwort fest, falls du deins vergisst. Wer sie hat, kann deinen Server übernehmen. Bewahre sie nicht offen auf.", "Speichern"),
+  backup: withPassword(() => t("Sicherung speichern"), t("Mit dieser Datei legst du ein neues Passwort fest, falls du deins vergisst. Wer sie hat, kann deinen Server übernehmen. Bewahre sie nicht offen auf."), t("Speichern")),
   fresh: () => html`<h2>Speichere deine Sicherung</h2><p>Vergisst du dein Passwort, hilft nur noch diese Datei. Lege sie auf einen USB-Stick und gib sie niemandem. Sonst brauchst du sie nie.</p>
     <div class="btns"><button class="btn" data-a="close">Später</button><button class="btn pri" data-a="backup">${icon("down")}Sicherung speichern</button></div>`,
   coffee: () => html`<h2>Hat dir SelfRemote geholfen?</h2><p>Es ist kostenlos und ohne Werbung. Wenn du magst, kannst du die Arbeit daran mit einem Kaffee unterstützen.</p>

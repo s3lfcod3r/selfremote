@@ -14,7 +14,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
     private static let settle: UInt64 = 600_000_000
     private static let deviceKey = String(repeating: "0123456789abcdef", count: 4)
     private static let devices = [
-        SavedDevice(id: "111222333", name: Texts.isGerman ? "Büro" : "Office", number: "111222333"),
+        SavedDevice(id: "111222333", name: (Texts.language == "de") ? "Büro" : "Office", number: "111222333"),
         SavedDevice(id: "444555666", name: "Laptop", number: "444555666"),
     ]
     private static let places = [
@@ -85,7 +85,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         ("31-drawing", { $0.assist.receive(.host(offer)); $0.assist.setDrawing(true) }),
         ("32-chat", { session in
             session.assist.receive(.host(offer))
-            session.assist.receive(.text(Texts.isGerman ? "Ich sehe den Kreis." : "I can see the circle."))
+            session.assist.receive(.text((Texts.language == "de") ? "Ich sehe den Kreis." : "I can see the circle."))
             session.assist.show(.chat)
         }),
         ("33-chat-unread", { session in
@@ -169,14 +169,14 @@ final class Gallery: NSObject, NSApplicationDelegate {
     }
 
     private func show(_ page: Session, _ look: String, _ core: AdminCore) async -> Bool {
-        let session = AdminSession(core: core, number: "123456789", name: Texts.isGerman ? "Büro" : "Office")
+        let session = AdminSession(core: core, number: "123456789", name: (Texts.language == "de") ? "Büro" : "Office")
         session.stage = .open
         session.way = .direct
         session.hasPicture = true
         session.pictureSize = CGSize(width: 1920, height: 1080)
         session.numbers = AdminSession.Numbers(seconds: 83, fps: 60, kbps: 9000, rtt: 12)
         page.fill(session)
-        let saver = LogSaver(title: Texts.saveLog, program: "admin-mac", version: Texts.version, isGerman: Texts.isGerman)
+        let saver = LogSaver(title: Texts.saveLog, program: "admin-mac", version: Texts.version, language: Texts.language)
         let window = SessionWindow(session: session, logSaver: saver)
         window.open()
         return await withPicture(page.name, look, keep: window)
@@ -186,7 +186,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }
-        let file = "\(CommandLine.arguments[1])/admin-\(Texts.isGerman ? "de" : "en")-\(look)-\(name).png"
+        let file = "\(CommandLine.arguments[1])/admin-\(Texts.language)-\(look)-\(name).png"
         return withExtendedLifetime(keep) { photograph(shown, file) || draw(shown, file) }
     }
 

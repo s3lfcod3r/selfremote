@@ -1,4 +1,5 @@
 // Terminal of the other computer.
+import { t } from "./i18n.js";
 import { FitAddon } from "/vendor/fit.mjs";
 import { Terminal } from "/vendor/xterm.mjs";
 import { isAsking } from "./transfers.js";
@@ -52,9 +53,9 @@ export class TerminalPanel {
     this.#o.send({ type: "term_open", term_id: this.#id, cols, rows, shell: "", cwd: "" });
   }
   #waitForAnswer() {
-    if (!this.#asking) this.#screen.write("Dort steht jetzt die Frage, ob du die Befehlszeile benutzen darfst.\r\nBis zur Antwort reagieren Maus und Tastatur nicht.\r\n");
+    if (!this.#asking) this.#screen.write(`${t("Dort steht jetzt die Frage, ob du die Befehlszeile benutzen darfst.")}\r\n${t("Bis zur Antwort reagieren Maus und Tastatur nicht.")}\r\n`);
     this.#asking = setTimeout(() => {
-      if (this.#o.box.hidden) return this.#stopped("Es wird nicht mehr auf die Antwort gewartet.");
+      if (this.#o.box.hidden) return this.#stopped(t("Es wird nicht mehr auf die Antwort gewartet."));
       this.#request();
     }, ASK_AGAIN_MS);
   }
@@ -62,7 +63,7 @@ export class TerminalPanel {
     clearTimeout(this.#asking);
     this.#asking = null;
     this.#id = 0;
-    this.#screen.write(`\r\n${text}\r\nEingabetaste drücken, um sie neu zu öffnen.\r\n`);
+    this.#screen.write(`\r\n${text}\r\n${t("Eingabetaste drücken, um sie neu zu öffnen.")}\r\n`);
   }
 
   /** Returns true when the message was meant for this panel. */
@@ -71,10 +72,10 @@ export class TerminalPanel {
     if (!this.#screen || event.term_id !== this.#id) return true;
     if (event.type === "term_open_resp") {
       if (isAsking(event.error)) this.#waitForAnswer();
-      else if (!event.ok) this.#stopped("Die Befehlszeile ist dort nicht erlaubt.");
+      else if (!event.ok) this.#stopped(t("Die Befehlszeile ist dort nicht erlaubt."));
       else this.#asking = null;
     }
-    if (event.type === "term_close") this.#stopped("Die Befehlszeile wurde beendet.");
+    if (event.type === "term_close") this.#stopped(t("Die Befehlszeile wurde beendet."));
     if (event.type === "term_data") {
       const data = fromBase64(event.data_b64 ?? "");
       const id = this.#id;
@@ -85,7 +86,7 @@ export class TerminalPanel {
   }
   /** The line broke. The other side closes the terminal then. */
   interrupt() {
-    if (this.#id) this.#stopped("Die Verbindung war unterbrochen.");
+    if (this.#id) this.#stopped(t("Die Verbindung war unterbrochen."));
   }
   close() {
     clearTimeout(this.#asking);

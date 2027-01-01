@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LogRecorder.shared.note(.start)
 
         let model = AdminModel()
-        let logSaver = LogSaver(title: Texts.saveLog, program: "admin-mac", version: Texts.version, isGerman: Texts.isGerman)
+        let logSaver = LogSaver(title: Texts.saveLog, program: "admin-mac", version: Texts.version, language: Texts.language)
         model.onSaveLog = { [weak model] in
             logSaver.save { isSaved in model?.logState = isSaved ? .saved : .failed }
         }

@@ -13,7 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var window: HelpWindow?
     private var controller: HelpController?
-    private let logSaver = LogSaver(title: Texts.saveLog, program: "help-mac", version: Texts.version, isGerman: Texts.isGerman)
+    private let logSaver = LogSaver(title: Texts.saveLog, program: "help-mac", version: Texts.version, language: Texts.language)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let other = otherInstance() {

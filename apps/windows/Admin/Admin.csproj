@@ -11,7 +11,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SelfRemote-Admin</AssemblyName>
     <RootNamespace>SelfRemote</RootNamespace>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Company>SelfCoder</Company>
     <Product>SelfRemote</Product>
     <Description>SelfRemote – Fernwartung &amp; Einzelfenster-Fernsteuerung (Windows Steuerung &amp; Host)</Description>
@@ -32,6 +32,7 @@
     <EventSourceSupport>false</EventSourceSupport>
     <DefineConstants>$(DefineConstants);PORTABLE</DefineConstants>
     <!-- Belongs to the server it is downloaded from, see scripts/build-windows.ps1. -->
+    <DefineConstants Condition="'$(Pictures)' == 'true'">$(DefineConstants);PICTURES</DefineConstants>
     <DefineConstants Condition="'$(AnyServer)' == 'true'">$(DefineConstants);ANY_SERVER</DefineConstants>
   </PropertyGroup>
 
@@ -46,6 +47,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\..\..\languages\admin-windows.tsv" LogicalName="languages.tsv" />
     <ApplicationDefinition Remove="App\App.xaml" />
     <Resource Include="Resources\AppIcon.png" />
     <Resource Include="Resources\AppIcon.ico" />

@@ -14,8 +14,9 @@ public static class SelfRemoteServiceConstants
 {
     public const string ServiceName = "SelfRemoteAdminService";
     public const string ServiceDisplayName = "SelfRemote Dienst";
-    public const string ServiceDescription =
-        "Fernzugriff auch am Sperrbildschirm und bei Administrator-Abfragen.";
+    public static string ServiceDescription => Languages.Pick(L10n.Current,
+        "Fernzugriff auch am Sperrbildschirm und bei Administrator-Abfragen.",
+        "Remote access even on the lock screen and with administrator prompts.");
 
     public const string PipeName = "SelfRemote.HostService.v1";
     public const string HostStopEventName = @"Global\SelfRemote.ServiceHost.Stop.v1";

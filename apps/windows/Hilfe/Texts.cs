@@ -1,14 +1,11 @@
-using System.Globalization;
+using SelfRemote.Shared;
 
 namespace SelfRemote.Hilfe;
 
-/// German on German computers, English everywhere else.
+/// What the program says, in German and English. The other languages stand in languages/help-windows.tsv.
 internal static class Texts
 {
-    private static readonly bool German =
-        CultureInfo.CurrentUICulture.TwoLetterISOLanguageName.Equals("de", StringComparison.OrdinalIgnoreCase);
-
-    private static string Pick(string german, string english) => German ? german : english;
+    private static string Pick(string german, string english) => Languages.Pick(german, english);
 
     public static string ProgramName => Pick("SelfRemote Hilfe", "SelfRemote Help");
     public static string Version { get; } = typeof(Texts).Assembly.GetName().Version?.ToString(3) ?? "";
@@ -21,9 +18,9 @@ internal static class Texts
         "This program does not know who it belongs to. Download it again from the page the person helping you told you about.");
 
     public static string SaveLog => Pick("Protokoll speichern", "Save log");
-    public static string LogSaved(string name) => Pick(
-        $"Gespeichert auf dem Desktop: {name}. Du kannst die Datei deinem Helfer schicken. Bildschirminhalte, Passwörter und Dateinamen stehen nicht darin.",
-        $"Saved on the desktop: {name}. You can send the file to the person helping you. It contains no screen contents, passwords or file names.");
+    public static string LogSaved(string name) => Languages.Fill(
+        "Gespeichert auf dem Desktop: {0}. Du kannst die Datei deinem Helfer schicken. Bildschirminhalte, Passwörter und Dateinamen stehen nicht darin.",
+        "Saved on the desktop: {0}. You can send the file to the person helping you. It contains no screen contents, passwords or file names.", name);
     public static string LogFailed => Pick("Das Protokoll ließ sich nicht speichern.", "The log could not be saved.");
     public static string Crashed => Pick(
         "Das Programm ist auf einen Fehler gestoßen und wird beendet. Niemand hat mehr Zugriff. Soll ein Protokoll auf dem Desktop gespeichert werden, das du deinem Helfer schicken kannst?",

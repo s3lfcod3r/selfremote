@@ -1,10 +1,12 @@
 import Foundation
+import HelpLogic
 import SelfLook
 
-/// German on German computers, English everywhere else.
+/// What the program says, in German and English. The other languages stand in languages/help-mac.tsv.
 enum Texts {
-    static let isGerman = Locale.preferredLanguages.first?.lowercased().hasPrefix("de") ?? false
-    private static func pick(_ german: String, _ english: String) -> String { isGerman ? german : english }
+    private static let languages = Languages(bundle: .main)
+    static var language: String { languages.code }
+    private static func pick(_ german: String, _ english: String, _ values: Any...) -> String { languages.pick(german, english, values) }
 
     static let programName = pick("SelfRemote Hilfe", "SelfRemote Help")
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""

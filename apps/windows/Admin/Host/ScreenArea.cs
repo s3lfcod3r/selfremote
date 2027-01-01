@@ -11,7 +11,7 @@ public sealed record ScreenArea(uint Id, int Left, int Top, int Width, int Heigh
     public static ScreenArea Main { get; } = new(0, 0, 0, 0, 0, 1, true);
 
     public string Name
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de" ? $"Bildschirm {Id}" : $"Screen {Id}";
+        => Languages.Fill("Bildschirm {0}", "Screen {0}", Id);
 
     /// <summary>The main screen first, the others from left to right.</summary>
     public static IReadOnlyList<ScreenArea> All()

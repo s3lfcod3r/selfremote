@@ -1,15 +1,16 @@
 // Keys a phone keyboard does not have, in one row that moves sideways. Strg,
 // Alt and Umschalt count for the next key, then they are let go again.
+import { t } from "./i18n.js";
 import { html } from "./markup.js";
 
 const F_KEYS = Array.from({ length: 12 }, (_, i) => `F${i + 1}`);
 const KEYS = [
   ["Escape", "Esc"], ["Tab", "Tab"], ["ctrl"], ["alt"], ["shift"],
-  ["ArrowLeft", "←", "Pfeil links"], ["ArrowUp", "↑", "Pfeil hoch"], ["ArrowDown", "↓", "Pfeil runter"], ["ArrowRight", "→", "Pfeil rechts"],
-  ["MetaLeft", "Win", "Windows-Taste"], ["Delete", "Entf"], ["Home", "Pos1"], ["End", "Ende"], ["PageUp", "Bild ↑", "Bild hoch"], ["PageDown", "Bild ↓", "Bild runter"],
+  ["ArrowLeft", "←", t("Pfeil links")], ["ArrowUp", "↑", t("Pfeil hoch")], ["ArrowDown", "↓", t("Pfeil runter")], ["ArrowRight", "→", t("Pfeil rechts")],
+  ["MetaLeft", "Win", t("Windows-Taste")], ["Delete", t("Entf")], ["Home", t("Pos1")], ["End", t("Ende")], ["PageUp", t("Bild ↑"), t("Bild hoch")], ["PageDown", t("Bild ↓"), t("Bild runter")],
   ...F_KEYS.map((name) => [name, name]),
 ];
-const HELD = { ctrl: "Strg", alt: "Alt", shift: "Umschalt" };
+const HELD = { ctrl: t("Strg"), alt: "Alt", shift: t("Umschalt") };
 
 export class KeyBar {
   #box;

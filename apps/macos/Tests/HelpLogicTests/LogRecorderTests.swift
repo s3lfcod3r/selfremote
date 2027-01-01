@@ -24,7 +24,7 @@ final class LogRecorderTests: XCTestCase {
         log.note(.picture(fps: 60, width: 1920, height: 1080, kbps: 8000, rtt: 5))
         log.note(.problem(.encoder, code: -12903))
         log.note(.ended(.helper))
-        let lines = log.text(LogHeader(version: "1.4.0", system: system, isGerman: true)).components(separatedBy: "\n")
+        let lines = log.text(LogHeader(version: "1.4.0", system: system, language: "de")).components(separatedBy: "\n")
         XCTAssertEqual(Array(lines[0...1]), ["SelfRemote log 1", "program: help-mac 1.4.0"])
         XCTAssertTrue(lines[2].hasPrefix("system: macOS 15.8.3 "))
         XCTAssertEqual(lines[3], "language: de")
@@ -45,7 +45,7 @@ final class LogRecorderTests: XCTestCase {
             .problem(.noAnswer, code: 0), .ended(.lost),
         ]
         events.forEach(log.note)
-        let text = log.text(LogHeader(program: "admin-mac", version: "1.4.0", system: system, isGerman: true))
+        let text = log.text(LogHeader(program: "admin-mac", version: "1.4.0", system: system, language: "de"))
         XCTAssertTrue(text.contains("\nprogram: admin-mac 1.4.0\n"))
         XCTAssertEqual(body(text).map { String($0.dropFirst(24)) }, [
             "key saved", "connecting", "asked", "connected", "files asked", "files on", "terminal off", "problem no-answer code=0",
@@ -58,7 +58,7 @@ final class LogRecorderTests: XCTestCase {
         let log = LogRecorder(zone: zone)
         log.note(.start)
         for rtt in 0..<LogRecorder.mostLines { log.note(.picture(fps: 1, width: 2, height: 2, kbps: 1, rtt: rtt)) }
-        let lines = body(log.text(LogHeader(version: "1.4.0", system: system, isGerman: false)))
+        let lines = body(log.text(LogHeader(version: "1.4.0", system: system, language: "en")))
         XCTAssertEqual(lines.count, LogRecorder.mostLines)
         XCTAssertTrue(lines.first!.hasSuffix("rtt=0"))
     }
@@ -70,7 +70,7 @@ final class LogRecorderTests: XCTestCase {
         log.note(.problem(.sound, code: -1))
         clock.now += 6
         log.note(.problem(.encoder, code: -1))
-        XCTAssertEqual(body(log.text(LogHeader(version: "1", system: system, isGerman: false))).count, 3)
+        XCTAssertEqual(body(log.text(LogHeader(version: "1", system: system, language: "en"))).count, 3)
     }
 
     /// Every place that takes a value from outside gets things that must never be in the file.
@@ -91,8 +91,8 @@ final class LogRecorderTests: XCTestCase {
         for text in texts {
             let json = try JSONSerialization.data(withJSONObject: ["type": "link_quality", "link_mode": text, "text": text, "bundle_id": text])
             log.note(.way(LinkTier(mode: ControlEvent.decode(json)?.linkMode)))
-            files.append(log.text(LogHeader(version: text, system: system, isGerman: true)))
-            files.append(log.text(LogHeader(program: text, version: "1.4.0", system: system, isGerman: true)))
+            files.append(log.text(LogHeader(version: text, system: system, language: "de")))
+            files.append(log.text(LogHeader(program: text, version: "1.4.0", system: system, language: "de")))
             files.append(log.fileName(program: text))
         }
         files.append(log.fileName())

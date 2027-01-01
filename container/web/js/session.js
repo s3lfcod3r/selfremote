@@ -1,5 +1,6 @@
 // One connection to another computer: picture, sound, mouse, keyboard, files
 // and terminal.
+import { t } from "./i18n.js";
 import { tell } from "./api.js";
 import { AssistPanel } from "./assist.js";
 import { FilesPanel } from "./files-panel.js";
@@ -31,11 +32,11 @@ const CURSORS = {
   arrow: "default", ibeam: "text", pointing_hand: "pointer", resize_lr: "ew-resize", resize_ud: "ns-resize",
   open_hand: "grab", closed_hand: "grabbing", crosshair: "crosshair",
 };
-const LINKS = { p2p_lan: "Direkt verbunden", p2p_wan: "Direkt verbunden", relay: "Über deinen Server" };
+const LINKS = { p2p_lan: t("Direkt verbunden"), p2p_wan: t("Direkt verbunden"), relay: t("Über deinen Server") };
 
 export const watchOnlyText = (os) => /android/i.test(os ?? "")
-  ? "Du kannst gerade nur zusehen. Auf dem anderen Gerät ist das Bedienen noch nicht eingeschaltet: dort „SelfRemote Hilfe“ öffnen und den Schritten folgen."
-  : "Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt und kann es im Hilfe-Programm einschalten.";
+  ? t("Du kannst gerade nur zusehen. Auf dem anderen Gerät ist das Bedienen noch nicht eingeschaltet: dort „SelfRemote Hilfe“ öffnen und den Schritten folgen.")
+  : t("Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt und kann es im Hilfe-Programm einschalten.");
 
 export class SessionError extends Error {}
 
@@ -130,7 +131,7 @@ export class Session {
   async #resume() {
     const lostAt = Date.now();
     log.note("waiting again");
-    this.#showWaiting("Verbindung unterbrochen, wird wiederhergestellt");
+    this.#showWaiting(t("Verbindung unterbrochen, wird wiederhergestellt"));
     this.#showLink(null);
     this.input.releaseAll();
     this.files.interrupt();
@@ -356,8 +357,8 @@ export class Session {
     if (!isQuiet) this.#quietAt = 0;
     else this.#quietAt ||= Date.now();
     const isShaky = isQuiet || isUnsteady(this.#times);
-    this.#box.querySelector("[data-link]").textContent = !LINKS[link?.mode] ? "Verbindung wird aufgebaut"
-      : isQuiet ? "Gerät antwortet gerade nicht, Bild steht" : LINKS[link.mode] + (isShaky ? ", Leitung schwankt" : "");
+    this.#box.querySelector("[data-link]").textContent = !LINKS[link?.mode] ? t("Verbindung wird aufgebaut")
+      : isQuiet ? t("Gerät antwortet gerade nicht, Bild steht") : LINKS[link.mode] + (isShaky ? t(", Leitung schwankt") : "");
     this.#box.querySelector("[data-detour]").textContent = detourText(link);
     this.#box.querySelector(".stat .dot").className = `dot ${LINKS[link?.mode] && !isShaky ? "" : "warn"}`;
     this.#box.querySelector("[data-rtt]").textContent = link?.rttMs && !isQuiet ? `${link.rttMs} ms` : "";
@@ -369,7 +370,7 @@ export class Session {
     const put = (name, text) => (this.#box.querySelector(`[data-${name}]`).textContent = text);
     put("time", `${two(Math.floor(seconds / 60))}:${two(seconds % 60)}`);
     if (seconds % PICTURE_LOG_S === 0 && this.#fps) log.note("picture", { fps: this.#fps, width: canvas.width, height: canvas.height, rtt: this.#link?.rttMs });
-    put("fps", `${Math.round(this.#fps)} Bilder/s`);
+    put("fps", t("{0} Bilder/s", Math.round(this.#fps)));
     this.#showState();
     if (this.assist.comeback && this.#quietAt && Date.now() - this.#quietAt > SILENT_S * 1000) return this.end("restart");
     put("size", this.#box.querySelector(".leer").hidden ? `${canvas.width} × ${canvas.height}` : "");

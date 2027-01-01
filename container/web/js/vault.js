@@ -1,6 +1,7 @@
 // Turns the password into two values that say nothing about each other: the proof
 // for the login and the key that encrypts the root key. Neither the password nor
 // the root key is ever sent.
+import { t } from "./i18n.js";
 import { fromHex, KeyFileError, rootKeyFrom, toHex } from "./keys.js";
 
 const ROUNDS = 1_000_000;
@@ -38,7 +39,7 @@ export async function unseal(password, salt, getVault) {
   try {
     seed = await crypto.subtle.decrypt({ name: "AES-GCM", iv: fromHex(iv) }, lock, fromHex(data));
   } catch {
-    throw new KeyFileError("Der gespeicherte Schlüssel ist beschädigt. Nimm deine Sicherungsdatei.");
+    throw new KeyFileError(t("Der gespeicherte Schlüssel ist beschädigt. Nimm deine Sicherungsdatei."));
   }
   return { proof, rootKey: await rootKeyFrom(toHex(seed)) };
 }

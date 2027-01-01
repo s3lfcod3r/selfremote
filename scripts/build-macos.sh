@@ -8,7 +8,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION="1.6.0"
+VERSION="1.7.0"
 OUT="$ROOT/build/macos"
 MAC="$ROOT/apps/macos"
 PLACE="Contents/Resources/en.lproj/locversion.plist"
@@ -20,8 +20,8 @@ STEP="${1:-all}"
 # All that differs between the two programs.
 choose() {
   case "$1" in
-    help) NAME="SelfRemote-Hilfe"; PRODUCT="SelfRemoteHilfe"; ID="com.selfremote.help"; TEXTS="$MAC" ;;
-    admin) NAME="SelfRemote-Admin"; PRODUCT="SelfRemoteAdmin"; ID="com.selfremote.admin"; TEXTS="$MAC/admin" ;;
+    help) NAME="SelfRemote-Hilfe"; PRODUCT="SelfRemoteHilfe"; ID="com.selfremote.help"; TEXTS="$MAC"; WORDS="help-mac" ;;
+    admin) NAME="SelfRemote-Admin"; PRODUCT="SelfRemoteAdmin"; ID="com.selfremote.admin"; TEXTS="$MAC/admin"; WORDS="admin-mac" ;;
   esac
   APP="$OUT/$NAME.app"
   ZIP="$OUT/$NAME-Mac.zip"
@@ -81,9 +81,10 @@ make_icon() {
 }
 
 make_bundle() {
+  local strings place
   say "$NAME.app"
   rm -rf "$APP"
-  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fonts" "$APP/Contents/Resources/en.lproj" "$APP/Contents/Resources/de.lproj"
+  mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Fonts"
   cp "$OUT/$NAME" "$APP/Contents/MacOS/$NAME"
   strip -x "$APP/Contents/MacOS/$NAME"
   cp "$ROOT/apps/windows/Admin/Resources/AppIcon.png" "$APP/Contents/Resources/Logo.png"
@@ -91,8 +92,11 @@ make_bundle() {
   cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE.txt"
   make_icon
   sed "s/@VERSION@/$VERSION/g" "$TEXTS/Info.plist" > "$APP/Contents/Info.plist"
-  cp "$TEXTS/en.strings" "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
-  cp "$TEXTS/de.strings" "$APP/Contents/Resources/de.lproj/InfoPlist.strings"
+  for strings in "$TEXTS"/*.strings; do
+    place="$APP/Contents/Resources/$(basename "$strings" .strings).lproj"
+    mkdir -p "$place"; cp "$strings" "$place/InfoPlist.strings"
+  done
+  cp "$ROOT/languages/$WORDS.tsv" "$APP/Contents/Resources/languages.tsv"
   plutil -lint "$APP/Contents/Info.plist" "$APP"/Contents/Resources/*.lproj/InfoPlist.strings
   # The rules of codesign leave out exactly this name, so a server can fill it later.
   tool empty "$APP/$PLACE"

@@ -8,15 +8,15 @@ public final class LogSaver {
     private let title: String
     private let program: String
     private let version: String
-    private let isGerman: Bool
+    private let language: String
     private var panel: NSSavePanel?
 
     /// `program` is the name in the file, see `LogHeader`.
-    public init(title: String, program: String, version: String, isGerman: Bool) {
+    public init(title: String, program: String, version: String, language: String) {
         self.title = title
         self.program = program
         self.version = version
-        self.isGerman = isGerman
+        self.language = language
     }
 
     /// `done` is not called when the person changes their mind.
@@ -38,7 +38,7 @@ public final class LogSaver {
     }
 
     private func write(to place: URL) -> Bool {
-        let header = LogHeader(program: program, version: version, system: ProcessInfo.processInfo.operatingSystemVersion, isGerman: isGerman)
+        let header = LogHeader(program: program, version: version, system: ProcessInfo.processInfo.operatingSystemVersion, language: language)
         do {
             try LogRecorder.shared.text(header).write(to: place, atomically: true, encoding: .utf8)
             return true
