@@ -1,5 +1,6 @@
 // The log a person can save and send when something goes wrong. It lives in
 // memory only, and nothing but fixed words and numbers gets in.
+import { t } from "./i18n.js";
 const MAX_LINES = 2000;
 const WORDS = new Set([
   "search", "not found", "asked", "connected", "waiting again", "back again", "ended", "lost", "blocked", "cancelled", "closed",
@@ -53,7 +54,7 @@ export class SessionLog {
   }
   fileName() {
     const at = this.#now();
-    return `SelfRemote-Protokoll-web-${day(at)}-${two(at.getHours())}${two(at.getMinutes())}.txt`;
+    return `${t("SelfRemote-Protokoll")}-web-${day(at)}-${two(at.getHours())}${two(at.getMinutes())}.txt`;
   }
 }
 export const log = new SessionLog();
@@ -65,4 +66,4 @@ export function saveLog(version) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
 }
-export const SAVED = "Protokoll gespeichert. Bildschirminhalte, Passwörter und Namen stehen nicht darin.";
+export const SAVED = t("Protokoll gespeichert. Bildschirminhalte, Passwörter und Namen stehen nicht darin.");

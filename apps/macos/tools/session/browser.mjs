@@ -9,7 +9,7 @@ const ANSWER_MS = 60_000;
 
 export async function openBrowser(folder) {
   const program = spawn(CHROME, [
-    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${folder}`, "--window-size=1500,1000",
+    "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${folder}`, "--window-size=1500,1000", "--accept-lang=en-US",
     "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic", "--mute-audio",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-component-update",
     // The certificate of the test server is its own. Nothing but this computer is ever contacted.

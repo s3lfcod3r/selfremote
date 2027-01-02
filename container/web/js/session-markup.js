@@ -1,5 +1,6 @@
 // The markup of a session: bar, picture, panels and the line at the bottom.
 // Buttons with data-s belong to session.js, those with data-h to assist.js.
+import { t } from "./i18n.js";
 import { html, icon } from "./markup.js";
 
 const tool = (sort, action, sign, label, { on = false, name = "", hidden = false } = {}) =>
@@ -13,15 +14,15 @@ const entry = (sort, action, sign, label, { name = "", hidden = false, pressed =
 // What a narrow screen has no room for in the bar is in the menu there.
 const WIDE = { name: "breit" };
 const bar = ({ name, isAndroid, canDetach }) => html`<div class="tools"><span class="wer">${name}</span><span class="grow"></span>
-  ${s("sound", "vol", "Ton", { ...WIDE, on: true })}${s("voice", "mic", "Sprechen")}${h("chat", "chat", "Chat", { hidden: true })}${h("draw", "pen", "Zeichnen", { hidden: true })}${h("screens", "pc", "Bildschirm", { ...WIDE, hidden: true })}
-  ${s("files", "file", "Dateien", WIDE)}${!isAndroid && s("terminal", "term", "Befehlszeile", WIDE)}${!isAndroid && s("windows", "win", "Fenster", WIDE)}${s("keys", "kb", "Tasten und Bild")}
-  ${canDetach && s("detach", "out", "Ablösen", { name: "breit knapp" })}${s("full", "full", "Vollbild", { name: "breit knapp" })}${h("more", "more", "Mehr")}<button class="btn bad" data-s="end">Trennen</button></div>`;
+  ${s("sound", "vol", t("Ton"), { ...WIDE, on: true })}${s("voice", "mic", t("Sprechen"))}${h("chat", "chat", t("Chat"), { hidden: true })}${h("draw", "pen", t("Zeichnen"), { hidden: true })}${h("screens", "pc", t("Bildschirm"), { ...WIDE, hidden: true })}
+  ${s("files", "file", t("Dateien"), WIDE)}${!isAndroid && s("terminal", "term", t("Befehlszeile"), WIDE)}${!isAndroid && s("windows", "win", t("Fenster"), WIDE)}${s("keys", "kb", t("Tasten und Bild"))}
+  ${canDetach && s("detach", "out", t("Ablösen"), { name: "breit knapp" })}${s("full", "full", t("Vollbild"), { name: "breit knapp" })}${h("more", "more", t("Mehr"))}<button class="btn bad" data-s="end">Trennen</button></div>`;
 
 const NARROW = { name: "eng", pressed: false };
 const moreMenu = (isAndroid) => html`<div class="menu mehr" data-menu="more" hidden>
-  ${entry("h", "screens", "pc", "Bildschirm", { name: "eng", hidden: true })}${entry("s", "sound", "vol", "Ton", { ...NARROW, pressed: true })}${entry("s", "files", "file", "Dateien", NARROW)}
-  ${!isAndroid && entry("s", "terminal", "term", "Befehlszeile", NARROW)}${!isAndroid && entry("s", "windows", "win", "Fenster", NARROW)}${entry("s", "full", "full", "Vollbild", { name: "eng" })}
-  ${entry("h", "photo", "photo", "Bildschirmfoto")}${entry("h", "info", "info", "PC-Infos", { hidden: true })}${entry("h", "elevate", "shield", "Admin-Rechte anfragen", { hidden: true })}${entry("h", "restart", "again", "Neu starten", { hidden: true })}</div>`;
+  ${entry("h", "screens", "pc", t("Bildschirm"), { name: "eng", hidden: true })}${entry("s", "sound", "vol", t("Ton"), { ...NARROW, pressed: true })}${entry("s", "files", "file", t("Dateien"), NARROW)}
+  ${!isAndroid && entry("s", "terminal", "term", t("Befehlszeile"), NARROW)}${!isAndroid && entry("s", "windows", "win", t("Fenster"), NARROW)}${entry("s", "full", "full", t("Vollbild"), { name: "eng" })}
+  ${entry("h", "photo", "photo", t("Bildschirmfoto"))}${entry("h", "info", "info", t("PC-Infos"), { hidden: true })}${entry("h", "elevate", "shield", t("Admin-Rechte anfragen"), { hidden: true })}${entry("h", "restart", "again", t("Neu starten"), { hidden: true })}</div>`;
 
 const assistParts = html`<canvas class="malen" tabindex="-1" aria-label="Fläche zum Zeichnen" hidden></canvas>
   <div class="malleiste" hidden><span>Du zeichnest. Klicks gehen nicht an den anderen Computer.</span><button class="btn" data-h="wipe">Löschen</button><button class="btn pri" data-h="draw">Fertig</button></div>

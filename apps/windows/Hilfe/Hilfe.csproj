@@ -13,7 +13,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SelfRemote-Hilfe</AssemblyName>
     <RootNamespace>SelfRemote.Hilfe</RootNamespace>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Company>SelfCoder</Company>
     <Product>SelfRemote Hilfe</Product>
     <!-- Windows shows this text in the task manager. -->
@@ -48,10 +48,11 @@
     <Compile Include="$(Main)Shared\SelfRemoteBridge.cs;$(Main)Shared\SelfRemoteNativeMethods.cs;$(Main)Shared\SelfRemoteModels.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\AppNames.cs;$(Main)Shared\Assist.cs;$(Main)Shared\ClipboardSyncManager.cs;$(Main)Shared\IconCompositor.cs;$(Main)Shared\KeyCodeMapper.cs;$(Main)Shared\SessionLog.cs" LinkBase="Shared" />
     <Compile Include="$(Main)Shared\PowerAssertion.cs;$(Main)Shared\ThemeManager.cs;$(Main)Shared\Win32Interop.cs" LinkBase="Shared" />
-    <Compile Include="$(Main)Shared\Localization.cs;$(Main)Shared\L10n\*.cs" LinkBase="Shared" />
+    <Compile Include="$(Main)Shared\Languages.cs;$(Main)Shared\Localization.cs;$(Main)Shared\L10n\*.cs" LinkBase="Shared" />
     <Page Include="$(Main)Views\PaletteDark.xaml" Link="Views\PaletteDark.xaml" />
     <Page Include="$(Main)Views\PaletteLight.xaml" Link="Views\PaletteLight.xaml" />
     <!-- The licence text has to go along with every copy. -->
+    <EmbeddedResource Include="..\..\..\languages\help-windows.tsv" LogicalName="languages.tsv" />
     <EmbeddedResource Include="..\..\..\LICENSE" LogicalName="LICENSE.txt" />
     <Resource Include="$(Main)Resources\AppIcon.png" Link="Resources\AppIcon.png" />
     <Resource Include="$(Main)Resources\AppIcon.ico" Link="Resources\AppIcon.ico" />

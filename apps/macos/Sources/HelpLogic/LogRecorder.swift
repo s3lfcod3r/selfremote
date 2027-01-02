@@ -90,7 +90,7 @@ public struct LogHeader: Sendable {
     private let language: String
 
     /// `version` comes out of a file that anybody could have changed: only three short numbers are taken.
-    public init(program: String = "help-mac", version: String, system: OperatingSystemVersion, isGerman: Bool) {
+    public init(program: String = "help-mac", version: String, system: OperatingSystemVersion, language: String) {
         self.program = Self.known(program)
         let parts = version.split(separator: ".", omittingEmptySubsequences: false)
         let isPlain = parts.count == 3 && parts.allSatisfy { part in
@@ -103,7 +103,7 @@ public struct LogHeader: Sendable {
         let chip = "x64"
         #endif
         self.system = "macOS \(system.majorVersion).\(system.minorVersion).\(system.patchVersion) \(chip)"
-        language = isGerman ? "de" : "en"
+        self.language = Languages.choose([language])
     }
 
     static func known(_ program: String) -> String { programs.contains(program) ? program : programs[0] }

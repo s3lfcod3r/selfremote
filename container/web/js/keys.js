@@ -1,6 +1,7 @@
 // Keys and signatures. The root key only leaves this page encrypted, see
 // vault.js, or as the backup file. What stays in this browser is a key of its
 // own together with a certificate that runs out.
+import { t } from "./i18n.js";
 const PKCS8_ED25519 = "302e020100300506032b657004220420";
 const STORED = "device";
 const DAY_MS = 24 * 60 * 60_000;
@@ -32,7 +33,7 @@ export async function rootKeyFrom(seed) {
   try {
     return { ...(await keyPair(seed)), seed };
   } catch {
-    throw new KeyFileError("Dieser Browser ist zu alt. Nimm einen aktuellen Edge, Chrome oder Firefox.");
+    throw new KeyFileError(t("Dieser Browser ist zu alt. Nimm einen aktuellen Edge, Chrome oder Firefox."));
   }
 }
 export const newRootKey = () => rootKeyFrom(toHex(crypto.getRandomValues(new Uint8Array(32))));
@@ -40,9 +41,9 @@ export const newRootKey = () => rootKeyFrom(toHex(crypto.getRandomValues(new Uin
 /** Reads the backup file and checks that it belongs to this server. */
 export async function openKeyFile(file, root) {
   const text = file.size < 1024 ? (await file.text()).trim().toLowerCase() : "";
-  if (!HEX_64.test(text)) throw new KeyFileError("Das ist keine Sicherungsdatei.");
+  if (!HEX_64.test(text)) throw new KeyFileError(t("Das ist keine Sicherungsdatei."));
   const key = await rootKeyFrom(text);
-  if (key.publicHex !== root) throw new KeyFileError("Diese Datei gehört zu einem anderen Server.");
+  if (key.publicHex !== root) throw new KeyFileError(t("Diese Datei gehört zu einem anderen Server."));
   return key;
 }
 

@@ -1,5 +1,6 @@
 // The two people talking to each other. Everybody switches on only the own
 // microphone; the other one can neither be switched on nor asked for from here.
+import { t } from "./i18n.js";
 import { decode, encode } from "./mulaw.js";
 
 const RATE = 16_000;
@@ -30,8 +31,8 @@ export class Voice {
     return this.isOn && performance.now() - this.#lastLoud < ECHO_MS;
   }
   get text() {
-    if (this.isOn) return this.#other === OTHER.on ? "Ihr könnt miteinander sprechen" : "Du wirst gehört, das andere Mikrofon ist aus";
-    return this.#other === OTHER.on ? "Das andere Mikrofon ist an, deins ist aus" : "";
+    if (this.isOn) return this.#other === OTHER.on ? t("Ihr könnt miteinander sprechen") : t("Du wirst gehört, das andere Mikrofon ist aus");
+    return this.#other === OTHER.on ? t("Das andere Mikrofon ist an, deins ist aus") : "";
   }
   setOther(state) {
     if (state === this.#other) return;
@@ -46,13 +47,13 @@ export class Voice {
       this.#o.onChange();
       return "";
     }
-    if (!this.#other) return "Das Hilfe-Programm auf dem anderen Gerät ist noch zu alt zum Sprechen.";
+    if (!this.#other) return t("Das Hilfe-Programm auf dem anderen Gerät ist noch zu alt zum Sprechen.");
     try {
       await this.#startMicrophone();
     } catch (error) {
       this.#stopMicrophone();
-      return error.name === "NotAllowedError" ? "Der Browser darf dein Mikrofon nicht benutzen. Erlaube es beim Symbol neben der Adresse."
-        : "Es wurde kein Mikrofon gefunden.";
+      return error.name === "NotAllowedError" ? t("Der Browser darf dein Mikrofon nicht benutzen. Erlaube es beim Symbol neben der Adresse.")
+        : t("Es wurde kein Mikrofon gefunden.");
     }
     this.#o.onChange();
     return "";

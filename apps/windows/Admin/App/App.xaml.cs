@@ -83,6 +83,15 @@ public partial class SelfRemoteApplication : System.Windows.Application
             _mainWindow = new MainWindow(_state);
             _mainWindow.Closed += OnMainWindowClosed;
             MainWindow = _mainWindow;
+#if PICTURES
+            if (ParseFlag(args, "--pictures") is { } pictures)
+            {
+                WritePictures(_mainWindow, _state, pictures);
+                _mainWindow.AllowTrueClose = true;
+                Shutdown(0);
+                return;
+            }
+#endif
 
             SetupSystemTrayIcon();
             _state.PropertyChanged += OnAppStatePropertyChanged;
@@ -98,7 +107,7 @@ public partial class SelfRemoteApplication : System.Windows.Application
                 try
                 {
                     System.Windows.MessageBox.Show(
-                        $"SelfRemote konnte nicht starten: {ex.Message}\n\nProtokoll: {SelfRemoteLogger.Shared.LogFilePath}",
+                        Languages.Fill("SelfRemote konnte nicht starten: {0}\n\nProtokoll: {1}", "SelfRemote could not start: {0}\n\nLog: {1}", ex.Message, SelfRemoteLogger.Shared.LogFilePath),
                         "SelfRemote",
                         System.Windows.MessageBoxButton.OK,
                         System.Windows.MessageBoxImage.Error
@@ -695,6 +704,43 @@ public partial class SelfRemoteApplication : System.Windows.Application
                 SaveWindowScreenshot(firstProxy, Path.Combine(screenshotDir, "windows_03_proxy_window.png"));
         }
     }
+
+#if PICTURES
+    /// Test build only: draws every page in every language into PNG files. Nothing is opened on the screen.
+    private static void WritePictures(MainWindow window, AppState state, string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (var language in Enum.GetValues<AppLanguage>())
+        {
+            L10n.SetSelection(language);
+            foreach (var tab in Enum.GetValues<SidebarTab>())
+            {
+                state.SelectedTab = tab;
+                window.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                SavePicture(window, window.MinWidth, 1500, Path.Combine(folder, $"{language}-{tab}.png"));
+            }
+            foreach (var dialog in new Window[] { new DeviceEditorDialog(), new DevicePasswordPromptDialog(new ManagedRemoteDevice()) })
+            {
+                SavePicture(dialog, dialog.Width, null, Path.Combine(folder, $"{language}-{dialog.GetType().Name}.png"));
+                dialog.Close();
+            }
+        }
+    }
+
+    private static void SavePicture(Window window, double width, double? height, string path)
+    {
+        var content = (FrameworkElement)window.Content;
+        content.Measure(new System.Windows.Size(width, height ?? double.PositiveInfinity));
+        content.Arrange(new Rect(0, 0, width, height ?? content.DesiredSize.Height));
+        content.UpdateLayout();
+        var bitmap = new RenderTargetBitmap((int)width, (int)content.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using var file = File.Create(path);
+        encoder.Save(file);
+    }
+#endif
 
     private static void SaveWindowScreenshot(Window window, string filePath)
     {

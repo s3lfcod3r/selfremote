@@ -1,6 +1,7 @@
 // Mouse, touch and keyboard for the other computer. Letters travel as text, so
 // both keyboards may have different layouts. Shortcuts and special keys travel
 // as key codes.
+import { t } from "./i18n.js";
 import { KeyBar } from "./key-bar.js";
 import { html } from "./markup.js";
 import { pictureMessage } from "./pictures.js";
@@ -32,11 +33,11 @@ const KEYS = {
   ArrowLeft: 123, ArrowRight: 124, ArrowDown: 125, ArrowUp: 126, MetaLeft: 55,
 };
 const WINDOWS_MENU = [
-  ["Windows-Taste", KEYS.MetaLeft, 0], ["Strg + W", LETTERS.W, MODIFIER.ctrl], ["Alt + Tab", KEYS.Tab, MODIFIER.alt],
-  ["Alt + F4", KEYS.F4, MODIFIER.alt], ["Task-Manager", KEYS.Escape, MODIFIER.ctrl | MODIFIER.shift],
-  ["Strg + Alt + Entf", KEYS.Delete, MODIFIER.ctrl | MODIFIER.alt, "Nur wenn SelfRemote dort installiert ist"],
+  [t("Windows-Taste"), KEYS.MetaLeft, 0], [t("Strg + W"), LETTERS.W, MODIFIER.ctrl], ["Alt + Tab", KEYS.Tab, MODIFIER.alt],
+  ["Alt + F4", KEYS.F4, MODIFIER.alt], [t("Task-Manager"), KEYS.Escape, MODIFIER.ctrl | MODIFIER.shift],
+  [t("Strg + Alt + Entf"), KEYS.Delete, MODIFIER.ctrl | MODIFIER.alt, t("Nur wenn SelfRemote dort installiert ist")],
 ];
-const ANDROID_MENU = [["Zurück", 53, 0], ["Startbildschirm", 115, 0], ["Letzte Apps", 99, 0], ["Benachrichtigungen", 111, 0]];
+const ANDROID_MENU = [[t("Zurück"), 53, 0], [t("Startbildschirm"), 115, 0], [t("Letzte Apps"), 99, 0], [t("Benachrichtigungen"), 111, 0]];
 
 const gestures = (second) => html`<p class="nur-touch dim" data-help="touch">Tippen: Klick<br>Mit zwei Fingern tippen: ${second}<br>Halten und loslassen: ${second}<br>Halten und ziehen: Verschieben<br>Wischen: Blättern<br>Zwei Finger: Bild vergrößern</p>
 <p class="nur-touch dim" data-help="pad" hidden>Finger bewegen: Zeiger schieben<br>Tippen: Klick beim Zeiger<br>Mit zwei Fingern tippen: ${second}<br>Halten und ziehen: Verschieben<br>Mit zwei Fingern wischen: Blättern<br>Zwei Finger spreizen: Bild vergrößern</p>`;
@@ -84,8 +85,8 @@ export class RemoteInput {
     this.#o = options;
     const { canvas, field, menu, bar, isAndroid } = options;
     this.menu = isAndroid ? ANDROID_MENU : WINDOWS_MENU;
-    const second = isAndroid ? "Zurück" : "Rechtsklick";
-    menu.innerHTML = String(html`${gestures(second)}${toggle("pad", isTouchpad(), "Touchpad: Zeiger mit dem Finger schieben")}<button class="nur-touch" data-k="type">Tastatur zeigen</button>${!isAndroid && toggle("auto", opensKeyboard(), "Tastatur bei Textfeldern öffnen")}${this.menu.map(([name, , , note], i) =>
+    const second = isAndroid ? t("Zurück") : t("Rechtsklick");
+    menu.innerHTML = String(html`${gestures(second)}${toggle("pad", isTouchpad(), t("Touchpad: Zeiger mit dem Finger schieben"))}<button class="nur-touch" data-k="type">Tastatur zeigen</button>${!isAndroid && toggle("auto", opensKeyboard(), t("Tastatur bei Textfeldern öffnen"))}${this.menu.map(([name, , , note], i) =>
       html`<button data-k="${i}"><span>${name}${note && html`<small class="dim"><br>${note}</small>`}</span></button>`)}<p class="kopf" id="quality">Bildqualität</p><div role="radiogroup" aria-labelledby="quality">${QUALITIES.map(({ id, name }) =>
       html`<button role="radio" aria-checked="${String(id === readQuality())}" data-q="${id}"><span>${name}</span><b aria-hidden="true"></b></button>`)}</div>`);
     const on = (target, names, handler, more = {}) =>

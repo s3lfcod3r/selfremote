@@ -1,29 +1,16 @@
-//! German on German computers, English everywhere else.
-use std::sync::OnceLock;
+//! What the program says, in German and English. The other languages stand in languages/help-linux.tsv.
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn is_german() -> bool {
-    static GERMAN: OnceLock<bool> = OnceLock::new();
-    *GERMAN.get_or_init(|| language(|name| std::env::var(name).ok()).to_lowercase().starts_with("de"))
-}
+#[path = "../../../languages/table.rs"]
+mod table;
+pub use table::language_code;
 
-/// The same order gettext uses.
-fn language(read: impl Fn(&str) -> Option<String>) -> String {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|n| read(n)).find(|v| !v.is_empty()).unwrap_or_default();
-    if matches!(locale.as_str(), "" | "C" | "POSIX") {
-        return locale;
-    }
-    read("LANGUAGE").filter(|v| !v.is_empty()).unwrap_or(locale)
-}
-
-pub fn language_code() -> &'static str {
-    if is_german() { "de" } else { "en" }
-}
+const LIST: &str = include_str!("../../../languages/help-linux.tsv");
 
 macro_rules! texts {
     ($($name:ident: $german:literal, $english:literal;)*) => {
-        $(pub fn $name() -> &'static str { if is_german() { $german } else { $english } })*
+        $(pub fn $name() -> &'static str { table::say(LIST, $german, $english) })*
     };
 }
 
@@ -125,14 +112,6 @@ texts! {
 
 #[cfg(test)]
 mod tests {
-    use super::language;
-
     #[test]
-    fn follows_the_order_of_the_system() {
-        let with = |pairs: &'static [(&str, &str)]| language(|n| pairs.iter().find(|p| p.0 == n).map(|p| p.1.to_string()));
-        assert_eq!(with(&[("LANG", "de_DE.UTF-8")]), "de_DE.UTF-8");
-        assert_eq!(with(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:en")]), "de:en");
-        assert_eq!(with(&[("LC_ALL", "C"), ("LANGUAGE", "de"), ("LANG", "de_DE")]), "C");
-        assert_eq!(with(&[]), "");
-    }
+    fn every_text_is_translated() { super::table::tests::check_list(super::LIST, include_str!("texts.rs")); }
 }

@@ -1,4 +1,5 @@
 // Markup helpers. `html` escapes every inserted value unless it is markup itself.
+import { locale, t, template } from "./i18n.js";
 class Markup {
   constructor(text) {
     this.text = text;
@@ -15,8 +16,11 @@ function insert(value) {
   if (value === false || value === null || value === undefined) return "";
   return String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
 }
-export const html = (parts, ...values) =>
-  new Markup(parts.reduce((text, part, i) => text + insert(values[i - 1]) + part));
+export function html(parts, ...values) {
+  const here = template(parts);
+  return new Markup(here ? here.texts.reduce((text, part, i) => text + insert(values[here.order[i - 1]]) + part)
+    : parts.reduce((text, part, i) => text + insert(values[i - 1]) + part));
+}
 
 const ICONS = {
   plug: '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>',
@@ -67,19 +71,19 @@ export const sw = (action, on, label) =>
 export const spaced = (code) => String(code).replace(/(\d{3})(?=\d)/g, "$1 ");
 
 const DAY_MS = 24 * 60 * 60_000;
-const clock = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-digit" });
-const date = new Intl.DateTimeFormat("de", { day: "numeric", month: "long" });
-const fullDate = new Intl.DateTimeFormat("de", { day: "numeric", month: "long", year: "numeric" });
+const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
+const date = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long" });
+const fullDate = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" });
 export const day = (at) => fullDate.format(at);
 export function when(at) {
   const midnight = new Date().setHours(0, 0, 0, 0);
-  const name = at >= midnight ? "Heute" : at >= midnight - DAY_MS ? "Gestern" : date.format(at);
+  const name = at >= midnight ? t("Heute") : at >= midnight - DAY_MS ? t("Gestern") : date.format(at);
   return `${name}, ${clock.format(at)}`;
 }
-export const minutes = (ms) => (ms < 60_000 ? "unter 1 Min." : `${Math.round(ms / 60_000)} Min.`);
+export const minutes = (ms) => (ms < 60_000 ? t("unter 1 Min.") : t("{0} Min.", Math.round(ms / 60_000)));
 export function bytes(count) {
   const units = ["B", "KB", "MB", "GB", "TB"];
   let [value, unit] = [count, 0];
   while (value >= 1000 && unit < units.length - 1) [value, unit] = [value / 1000, unit + 1];
-  return `${value.toLocaleString("de", { maximumFractionDigits: unit > 2 ? 1 : 0 })} ${units[unit]}`;
+  return `${value.toLocaleString(locale, { maximumFractionDigits: unit > 2 ? 1 : 0 })} ${units[unit]}`;
 }

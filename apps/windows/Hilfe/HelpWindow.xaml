@@ -80,22 +80,22 @@
                         <TextBlock Style="{StaticResource Title}" Text="{x:Static t:Texts.AskTitle}" />
                         <TextBlock Style="{StaticResource Body}" Text="{x:Static t:Texts.AskText}" />
                         <RadioButton x:Name="ControlChoice" GroupName="Permission" IsChecked="True" Style="{StaticResource Choice}" Margin="0,20,0,8">
-                            <StackPanel Orientation="Horizontal">
+                            <DockPanel>
                                 <Viewbox Width="22" Height="22" Margin="0,0,12,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconMouse}" /></Viewbox>
                                 <StackPanel>
                                     <TextBlock Text="{x:Static t:Texts.Control}" Foreground="{DynamicResource TextPrimary}" />
-                                    <TextBlock Text="{x:Static t:Texts.ControlText}" Foreground="{DynamicResource TextSecondary}" FontSize="13" />
+                                    <TextBlock Text="{x:Static t:Texts.ControlText}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" FontSize="13" />
                                 </StackPanel>
-                            </StackPanel>
+                            </DockPanel>
                         </RadioButton>
                         <RadioButton x:Name="ViewChoice" GroupName="Permission" Style="{StaticResource Choice}">
-                            <StackPanel Orientation="Horizontal">
+                            <DockPanel>
                                 <Viewbox Width="22" Height="22" Margin="0,0,12,0"><Path Style="{StaticResource Icon}" Data="{StaticResource IconEye}" /></Viewbox>
                                 <StackPanel>
                                     <TextBlock Text="{x:Static t:Texts.ViewOnly}" Foreground="{DynamicResource TextPrimary}" />
-                                    <TextBlock Text="{x:Static t:Texts.ViewOnlyText}" Foreground="{DynamicResource TextSecondary}" FontSize="13" />
+                                    <TextBlock Text="{x:Static t:Texts.ViewOnlyText}" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondary}" FontSize="13" />
                                 </StackPanel>
-                            </StackPanel>
+                            </DockPanel>
                         </RadioButton>
                         <Grid Margin="0,20,0,0">
                             <Grid.ColumnDefinitions>
@@ -137,7 +137,7 @@
                     </Button>
                     <Button DockPanel.Dock="Right" Style="{StaticResource EndButton}" Content="{x:Static t:Texts.End}" Click="OnEnd" />
                     <StackPanel VerticalAlignment="Center">
-                        <TextBlock x:Name="LiveTitle" AutomationProperties.LiveSetting="Polite" FontSize="17" FontWeight="SemiBold" />
+                        <TextBlock x:Name="LiveTitle" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" FontSize="17" FontWeight="SemiBold" />
                         <TextBlock x:Name="ElapsedText" FontFamily="{StaticResource MonoFont}" Foreground="{DynamicResource TextSecondary}" />
                     </StackPanel>
                 </DockPanel>

@@ -960,7 +960,7 @@
                                                Foreground="{DynamicResource TextSecondary}"
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap"
-                                               Margin="0,0,165,0" />
+                                               Margin="0,0,235,0" />
                                     <Button x:Name="RelaunchAdminBtn"
                                             Content="{DynamicResource L_sec_relaunch_admin_btn}"
                                             HorizontalAlignment="Right"
@@ -1302,7 +1302,7 @@
                                     <ColumnDefinition Width="156" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L_net_coord_label}" VerticalAlignment="Center" FontSize="12.5" />
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L_net_coord_label}" TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12.5" />
                                 <TextBox x:Name="WanCoordBox" Grid.Column="1" FontFamily="{StaticResource MonoFont}" Style="{StaticResource RoundedTextBoxStyle}" TextChanged="WanFormField_Changed" />
                             </Grid>
 
@@ -1311,7 +1311,7 @@
                                     <ColumnDefinition Width="156" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Grid.Column="0" Text="{DynamicResource L_net_relay_label}" VerticalAlignment="Center" FontSize="12.5" />
+                                <TextBlock Grid.Column="0" Text="{DynamicResource L_net_relay_label}" TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" FontSize="12.5" />
                                 <TextBox x:Name="WanRelayBox" Grid.Column="1" FontFamily="{StaticResource MonoFont}" Style="{StaticResource RoundedTextBoxStyle}" TextChanged="WanFormField_Changed" />
                             </Grid>
 

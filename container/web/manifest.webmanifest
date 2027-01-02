@@ -1,7 +1,6 @@
 {
   "name": "SelfRemote",
   "short_name": "SelfRemote",
-  "lang": "de",
   "id": "/",
   "start_url": "/",
   "scope": "/",

@@ -7,44 +7,52 @@ public enum AppLanguage
 {
     System = 0,
     En = 1,
-    De = 2
-}
-
-public enum ResolvedLanguage
-{
-    En = 0,
-    De = 1
+    De = 2,
+    Fr = 3,
+    It = 4,
+    Es = 5,
+    Pt = 6,
+    Nl = 7,
+    Pl = 8,
+    Cs = 9,
+    Da = 10,
+    Sv = 11,
+    Fi = 12
 }
 
 public static class AppLanguageExtensions
 {
-    public static string ToCode(this AppLanguage lang) => lang switch
-    {
-        AppLanguage.En => "en",
-        AppLanguage.De => "de",
-        _ => "system"
-    };
+    public static string ToCode(this AppLanguage lang) => lang.ToString().ToLowerInvariant();
 
     public static string GetDisplayName(this AppLanguage lang) => lang switch
     {
         AppLanguage.En => "English",
         AppLanguage.De => "Deutsch",
+        AppLanguage.Fr => "Français",
+        AppLanguage.It => "Italiano",
+        AppLanguage.Es => "Español",
+        AppLanguage.Pt => "Português",
+        AppLanguage.Nl => "Nederlands",
+        AppLanguage.Pl => "Polski",
+        AppLanguage.Cs => "Čeština",
+        AppLanguage.Da => "Dansk",
+        AppLanguage.Sv => "Svenska",
+        AppLanguage.Fi => "Suomi",
         _ => L10n.T("lang.follow_system")
     };
 
-    public static AppLanguage FromCode(string? raw) => (raw ?? "").Trim().ToLowerInvariant() switch
+    public static AppLanguage FromCode(string? raw)
     {
-        "en" => AppLanguage.En,
-        "de" => AppLanguage.De,
-        _ => AppLanguage.System
-    };
+        string code = (raw ?? "").Trim().ToLowerInvariant();
+        return Enum.GetValues<AppLanguage>().FirstOrDefault(lang => lang.ToCode() == code);
+    }
 }
 
 public static class L10n
 {
     private static readonly object SyncLock = new();
     private static AppLanguage _selection = AppLanguage.System;
-    private static ResolvedLanguage _current = ResolveSystemLanguage();
+    private static string _current = Languages.System;
     private static ResourceDictionary? _activeResourceDict;
 
     public static AppLanguage Selection
@@ -52,25 +60,39 @@ public static class L10n
         get { lock (SyncLock) return _selection; }
     }
 
-    public static ResolvedLanguage Current
+    /// Two letters, "en" where the language of Windows does not exist here.
+    public static string Current
     {
         get { lock (SyncLock) return _current; }
     }
 
     public static event Action? LanguageChanged;
 
-    public static ResolvedLanguage ResolveSystemLanguage()
-        => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "de" ? ResolvedLanguage.De : ResolvedLanguage.En;
+    private static string Resolve(AppLanguage selection)
+        => selection == AppLanguage.System ? Languages.System : selection.ToCode();
 
-    public static ResolvedLanguage Resolve(AppLanguage selection) => selection switch
+    private static readonly Dictionary<string, Dictionary<string, string>> ExtraTables = [];
+
+    /// All texts of one language by their key, nothing for English.
+    private static Dictionary<string, string>? GetExtraTable(string lang)
     {
-        AppLanguage.En => ResolvedLanguage.En,
-        AppLanguage.De => ResolvedLanguage.De,
-        _ => ResolveSystemLanguage()
-    };
-
-    private static Dictionary<string, string>? GetExtraTable(ResolvedLanguage lang)
-        => lang == ResolvedLanguage.De ? L10nStrings_de.Map : null;
+        if (lang == "en") return null;
+        if (lang == "de") return L10nStrings_de.Map;
+        lock (ExtraTables)
+        {
+            if (!ExtraTables.TryGetValue(lang, out var table))
+            {
+                table = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (key, german) in L10nStrings_de.Map)
+                {
+                    string? text = Strings.TryGetValue(key, out var english) ? Languages.Pick(lang, german, english) : Languages.FromGerman(lang, german);
+                    if (text is not null) table[key] = text;
+                }
+                ExtraTables[lang] = table;
+            }
+            return table;
+        }
+    }
 
     public static void Initialize(string? savedCode)
     {
@@ -129,8 +151,19 @@ public static class L10n
 
     /// Key names as printed on the keyboard of the chosen language.
     public static string KeyNames(string text)
-        => Current != ResolvedLanguage.De ? text
-            : text.Replace("Ctrl", "Strg").Replace("+ Del ", "+ Entf ").Replace("Shift", "Umschalt");
+    {
+        var (ctrl, del, shift) = Current switch
+        {
+            "de" => ("Strg", "Entf", "Umschalt"),
+            "fr" => ("Ctrl", "Suppr", "Maj"),
+            "it" => ("Ctrl", "Canc", "Maiusc"),
+            "es" => ("Ctrl", "Supr", "Mayús"),
+            "da" or "sv" => ("Ctrl", "Delete", "Skift"),
+            "fi" => ("Ctrl", "Delete", "Vaihto"),
+            _ => ("Ctrl", "Del", "Shift")
+        };
+        return text.Replace("Ctrl", ctrl).Replace("+ Del ", $"+ {del} ").Replace("Shift", shift);
+    }
 
     public static string T(string key)
     {
@@ -452,17 +485,17 @@ public static class L10n
         if (raw.StartsWith("已获取目标节点路由", StringComparison.Ordinal))
         {
             string rest = raw["已获取目标节点路由".Length..];
-            return "Resolved peer route" + TranslateFragments(rest, lang);
+            return "Resolved peer route" + TranslateFragments(rest);
         }
         if (raw.StartsWith("正在通过 ", StringComparison.Ordinal) && raw.EndsWith(" 尝试穿透连接目标设备...", StringComparison.Ordinal))
         {
             string mid = raw["正在通过 ".Length..^" 尝试穿透连接目标设备...".Length];
-            return $"Attempting traversal via {TranslateFragments(mid, lang)}...";
+            return $"Attempting traversal via {TranslateFragments(mid)}...";
         }
         if (raw.StartsWith("正在通过 ", StringComparison.Ordinal) && raw.EndsWith(" 重试连接目标设备...", StringComparison.Ordinal))
         {
             string mid = raw["正在通过 ".Length..^" 重试连接目标设备...".Length];
-            return $"Retrying connection via {TranslateFragments(mid, lang)}...";
+            return $"Retrying connection via {TranslateFragments(mid)}...";
         }
         if (raw.StartsWith("正在尝试局域网直连 ", StringComparison.Ordinal) && raw.EndsWith("...", StringComparison.Ordinal))
         {
@@ -472,12 +505,12 @@ public static class L10n
         if (raw.StartsWith("已建立跨网安全通道（", StringComparison.Ordinal) && raw.EndsWith("），正在验证设备访问权限...", StringComparison.Ordinal))
         {
             string mode = raw["已建立跨网安全通道（".Length..^"），正在验证设备访问权限...".Length];
-            return $"Encrypted WAN tunnel established ({TranslateFragments(mode, lang)}), verifying access...";
+            return $"Encrypted WAN tunnel established ({TranslateFragments(mode)}), verifying access...";
         }
         if (raw.StartsWith("寻址服务返回异常 (", StringComparison.Ordinal))
         {
             string rest = raw["寻址服务返回异常 ".Length..];
-            return "Signaling server error " + TranslateFragments(rest, lang);
+            return "Signaling server error " + TranslateFragments(rest);
         }
         if (raw.StartsWith("寻址服务请求失败: ", StringComparison.Ordinal))
         {
@@ -566,12 +599,12 @@ public static class L10n
         }
         if (raw.StartsWith("网络隧道已打通（", StringComparison.Ordinal) && raw.EndsWith("），正在校验访问密码与设备身份...", StringComparison.Ordinal))
         {
-            string mode = TranslateFragments(raw["网络隧道已打通（".Length..^"），正在校验访问密码与设备身份...".Length], lang);
+            string mode = TranslateFragments(raw["网络隧道已打通（".Length..^"），正在校验访问密码与设备身份...".Length]);
             return $"Tunnel established ({mode}), verifying password & device identity...";
         }
         if (raw.StartsWith("connected to host: ", StringComparison.Ordinal))
         {
-            string rest = TranslateFragments(raw["connected to host: ".Length..], lang);
+            string rest = TranslateFragments(raw["connected to host: ".Length..]);
             return $"Connected to host: {rest}";
         }
         if (raw.StartsWith("查询寻址服务失败: ", StringComparison.Ordinal))
@@ -630,10 +663,10 @@ public static class L10n
             return $"Failed to initialize HTTP client: {detail}";
         }
 
-        return TranslateFragments(raw, lang);
+        return TranslateFragments(raw);
     }
 
-    private static string TranslateFragments(string text, ResolvedLanguage lang)
+    private static string TranslateFragments(string text)
     {
         return text
             .Replace("设备代码不存在或访问密码错误", "Invalid device code or access password")
@@ -791,7 +824,7 @@ public static class L10n
         ["key.done"] = "Done. This PC can control others now.",
         ["key.error_file"] = "This is not a key file.",
         ["key.permit_ok"] = "This PC may control others through {0}.",
-        ["key.permit_missing"] = "This program belongs to {0} and has to be allowed once. Copy the device id. In the web interface of your server, open “Geräte”, then “Admin-Programm freischalten”, and paste it. You get a file. Choose it here.",
+        ["key.permit_missing"] = "This program belongs to {0} and has to be allowed once. Copy the device id. In the web interface of your server, open “Devices”, then “Unlock admin program”, and paste it. You get a file. Choose it here.",
         ["key.permit_id"] = "Device id",
         ["key.permit_copy"] = "Copy device id",
         ["key.copied"] = "Copied",

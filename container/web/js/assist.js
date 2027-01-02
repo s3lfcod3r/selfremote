@@ -1,12 +1,13 @@
 // Everything a session offers besides picture, files and terminal: choice of a
 // screen, drawing, chat, facts, picture to keep, restart and admin rights.
+import { t } from "./i18n.js";
 import { answerText, factRows, isCode, isQuestion, photoName, readHost, RESTARTING, screenText } from "./assist-parts.js";
 import { ChatPanel } from "./chat-panel.js";
 import { el, saveFile } from "./dom.js";
 import { Drawing } from "./drawing.js";
 
 const NOTE_MS = 6000;
-const NEW_MESSAGE = "Neue Nachricht im Chat.";
+const NEW_MESSAGE = t("Neue Nachricht im Chat.");
 const QUESTION_MS = 125_000; // the other side stops asking a little earlier
 const RESTART_MS = 5 * 60_000; // still there after that: the restart was stopped
 
@@ -97,7 +98,7 @@ export class AssistPanel {
   }
   #ask(what) {
     this.#asked.add(what);
-    this.#note("Anfrage gesendet.", NOTE_MS);
+    this.#note(t("Anfrage gesendet."), NOTE_MS);
     this.#send({ kind: "ask", what });
   }
 
@@ -116,7 +117,7 @@ export class AssistPanel {
     this.#show("draw", Boolean(host?.canDraw));
     const pen = this.#find(".tools [data-h=draw]");
     pen.disabled = !canDraw;
-    pen.title = canDraw || !host ? "Zeichnen" : "Zeichnen geht nur auf dem ganzen Bildschirm";
+    pen.title = canDraw || !host ? t("Zeichnen") : t("Zeichnen geht nur auf dem ganzen Bildschirm");
     this.#show("chat", Boolean(host?.canChat) || this.#chat.isOpen);
     this.#chat.setReady(Boolean(host?.canChat));
     this.#show("info", host?.canInfo);
@@ -124,7 +125,7 @@ export class AssistPanel {
     this.#show("elevate", host?.canElevate || host?.isElevated);
     const rights = this.#find(".mehr [data-h=elevate]");
     rights.disabled = Boolean(host?.isElevated);
-    rights.querySelector(".row>span").textContent = host?.isElevated ? "Admin-Rechte sind an" : "Admin-Rechte anfragen";
+    rights.querySelector(".row>span").textContent = host?.isElevated ? t("Admin-Rechte sind an") : t("Admin-Rechte anfragen");
     this.#drawScreens(host);
   }
   #drawScreens(host) {
@@ -243,11 +244,11 @@ export class AssistPanel {
   }
   #takePhoto() {
     this.#fromMenu(() => {
-      if (!this.#o.hasPicture()) return this.#note("Es ist noch kein Bild da.");
+      if (!this.#o.hasPicture()) return this.#note(t("Es ist noch kein Bild da."));
       this.#find(".screen").toBlob((blob) => {
         if (!blob) return this.#note(answerText({ what: "info", outcome: "failed" }));
         saveFile(blob, photoName(new Date()));
-        this.#note("Bildschirmfoto gespeichert.");
+        this.#note(t("Bildschirmfoto gespeichert."));
       }, "image/png");
     });
   }

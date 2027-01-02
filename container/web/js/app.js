@@ -1,4 +1,5 @@
 // State and actions of the web interface.
+import { t } from "./i18n.js";
 import { ask, ApiError, tell, textOf } from "./api.js";
 import { AGAIN, callAgain, GONE } from "./comeback.js";
 import { dialogBox, isDialog } from "./dialogs.js";
@@ -121,12 +122,12 @@ async function finish(work, done) {
 /* ---------- session ---------- */
 const failed = (head, text) => set({ call: { phase: "failed", head, text } });
 const FAILURES = {
-  "consent-denied": ["Die Anfrage wurde abgelehnt", "Frag nach und versuche es noch einmal."],
-  "consent-timeout": ["Niemand hat auf „Erlauben“ gedrückt", "Ruf an und versuche es noch einmal."],
-  "consent-busy": ["Dort läuft schon eine Anfrage", "Warte kurz und versuche es noch einmal."],
-  "no-answer": ["Der andere Computer antwortet nicht", "Ist das Hilfe-Programm noch offen und das Internet dort in Ordnung?"],
-  [GONE]: ["Der Computer ist nicht wiedergekommen", "Er startet vielleicht noch, oder niemand hat sich angemeldet. Ruf an und lass dir die Nummer vorlesen."],
-  unsupported: ["Dieser Browser kann das Bild nicht zeigen", "Nimm einen aktuellen Edge oder Chrome."],
+  "consent-denied": [t("Die Anfrage wurde abgelehnt"), t("Frag nach und versuche es noch einmal.")],
+  "consent-timeout": [t("Niemand hat auf „Erlauben“ gedrückt"), t("Ruf an und versuche es noch einmal.")],
+  "consent-busy": [t("Dort läuft schon eine Anfrage"), t("Warte kurz und versuche es noch einmal.")],
+  "no-answer": [t("Der andere Computer antwortet nicht"), t("Ist das Hilfe-Programm noch offen und das Internet dort in Ordnung?")],
+  [GONE]: [t("Der Computer ist nicht wiedergekommen"), t("Er startet vielleicht noch, oder niemand hat sich angemeldet. Ruf an und lass dir die Nummer vorlesen.")],
+  unsupported: [t("Dieser Browser kann das Bild nicht zeigen"), t("Nimm einen aktuellen Edge oder Chrome.")],
 };
 
 /** One try. False when nobody has this number right now. */
@@ -201,8 +202,8 @@ function ended({ seconds, reason, comeback, name }) {
     return refresh();
   }
   set({ dialog: seconds > 0 && reason !== "blocked" ? { kind: "coffee" } : null });
-  if (reason === "blocked") failed("Die Verbindung wurde beendet", "Dieser Browser darf nicht mehr steuern.");
-  else toast(reason === "lost" ? "Die andere Seite hat die Verbindung beendet" : "Verbindung beendet");
+  if (reason === "blocked") failed(t("Die Verbindung wurde beendet"), t("Dieser Browser darf nicht mehr steuern."));
+  else toast(reason === "lost" ? t("Die andere Seite hat die Verbindung beendet") : t("Verbindung beendet"));
   refresh();
 }
 
@@ -221,7 +222,7 @@ function openDialog(rest) {
   const { computers, devices, page } = state.server;
   const device = devices.find((d) => d.key === id);
   const name = kind === "forget" ? computers.find((c) => c.code === id)?.name
-    : id && id === savedDevice()?.key ? "Diesen Browser" : device?.name || "Admin-Gerät";
+    : id && id === savedDevice()?.key ? t("Diesen Browser") : device?.name || t("Admin-Gerät");
   set({ dialog: { kind, id, name, page, days: 7, error: "", busy: false } });
 }
 const ACTIONS = {
@@ -263,7 +264,7 @@ const ACTIONS = {
     }
     await refresh();
   },
-  droplink: (id) => change("link-remove", { id }, "Link gelöscht"),
+  droplink: (id) => change("link-remove", { id }, t("Link gelöscht")),
   async check() {
     set({ server: { ...state.server, checking: true } });
     await change("check");
@@ -283,7 +284,7 @@ const ACTIONS = {
   async backup() {
     saveBackup(state.dialog.key);
     set({ dialog: null });
-    await change("backup-saved", {}, "Sicherung gespeichert");
+    await change("backup-saved", {}, t("Sicherung gespeichert"));
   },
 };
 
@@ -345,31 +346,31 @@ const FORMS = {
     const before = savedDevice()?.key;
     await tell("browser", { cert: device.cert, name: browserName(), before });
     saveDevice(device);
-  }, "Dieser Browser ist freigeschaltet"),
+  }, t("Dieser Browser ist freigeschaltet")),
   program: () => finish(async () => {
     const id = deviceId(value("did"));
     if (!id) throw new ApiError("device id");
     const { rootKey } = await openVault(value("dpw"));
     await savePermission(rootKey, id);
-  }, "Datei gespeichert. Wähle sie jetzt im Admin-Programm aus."),
+  }, t("Datei gespeichert. Wähle sie jetzt im Admin-Programm aus.")),
   block: () => finish(async () => {
     await tell("block", { key: state.dialog.id });
     if (state.dialog.id === savedDevice()?.key) forgetDevice();
-  }, "Gesperrt"),
-  everywhere: () => finish(newBlockList((keys, id) => keys.add(id)), "Überall gesperrt"),
-  allow: () => finish(newBlockList((keys, id) => keys.delete(id)), "Entsperrt"),
-  computer: () => finish(() => tell("computer", { name: value("cname"), code: value("ccode") }), "Rechner hinzugefügt"),
-  forget: () => finish(() => tell("computer-remove", { code: state.dialog.id }), "Rechner entfernt"),
-  page: () => finish(() => tell("page", { on: state.dialog.page.on, title: value("ptitle"), text: value("ptext"), imprint: value("pimprint") }), "Gespeichert"),
+  }, t("Gesperrt")),
+  everywhere: () => finish(newBlockList((keys, id) => keys.add(id)), t("Überall gesperrt")),
+  allow: () => finish(newBlockList((keys, id) => keys.delete(id)), t("Entsperrt")),
+  computer: () => finish(() => tell("computer", { name: value("cname"), code: value("ccode") }), t("Rechner hinzugefügt")),
+  forget: () => finish(() => tell("computer-remove", { code: state.dialog.id }), t("Rechner entfernt")),
+  page: () => finish(() => tell("page", { on: state.dialog.page.on, title: value("ptitle"), text: value("ptext"), imprint: value("pimprint") }), t("Gespeichert")),
   password: () => finish(async () => {
     const password = chosen();
     const { proof: old, rootKey } = await openVault(value("pold"));
     await tell("password", { old, ...(await seal(password, rootKey)) });
-  }, "Passwort geändert"),
+  }, t("Passwort geändert")),
   backup: () => finish(async () => {
     saveBackup((await openVault(value("dpw"))).rootKey);
     await tell("backup-saved");
-  }, "Sicherung gespeichert"),
+  }, t("Sicherung gespeichert")),
   async address() {
     try {
       await tell("address", { address: value("address") });
@@ -386,7 +387,7 @@ async function takeKeyFile(file) {
   try {
     setKeyFile({ name: file.name, key: await openKeyFile(file, hello.root) });
   } catch (error) {
-    setKeyFile({ name: file.name, error: error instanceof KeyFileError ? error.message : "Die Datei lässt sich nicht lesen." });
+    setKeyFile({ name: file.name, error: error instanceof KeyFileError ? error.message : t("Die Datei lässt sich nicht lesen.") });
   }
 }
 

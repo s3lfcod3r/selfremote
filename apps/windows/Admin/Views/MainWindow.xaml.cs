@@ -300,7 +300,7 @@ public partial class MainWindow : Window
                 KeyCardText.Text = L10n.F(_state.HasAdminKey ? "key.permit_ok" : "key.permit_missing", AppNames.Server!);
                 SetupKeyBtn.Content = L10n.T("key.permit_file");
                 if (PermitIdBox.Text != permitId) PermitIdBox.Text = permitId;
-                CopyPermitIdBtn.Content ??= L10n.T("key.permit_copy");
+                CopyPermitIdBtn.Content = L10n.T(_hasCopiedPermitId ? "key.copied" : "key.permit_copy");
             }
             KeyStatusIcon.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, _state.HasAdminKey ? "AccentText" : "NeutralDot");
             SidebarDisconnectAllBtn.Visibility = _state.ConnectedHostCount > 0 ? Visibility.Visible : Visibility.Collapsed;

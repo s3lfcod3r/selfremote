@@ -1,5 +1,4 @@
-//! German on German computers, English everywhere else.
-use std::sync::OnceLock;
+//! What the program says, in German and English. The other languages stand in languages/admin-linux.tsv.
 
 use crate::files::Outcome;
 use crate::logic::event::{Place, System};
@@ -9,27 +8,15 @@ use crate::logic::picture::Quality;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-fn is_german() -> bool {
-    static GERMAN: OnceLock<bool> = OnceLock::new();
-    *GERMAN.get_or_init(|| language(|name| std::env::var(name).ok()).to_lowercase().starts_with("de"))
-}
+#[path = "../../../languages/table.rs"]
+mod table;
+pub use table::language_code;
 
-/// The same order gettext uses.
-fn language(read: impl Fn(&str) -> Option<String>) -> String {
-    let locale = ["LC_ALL", "LC_MESSAGES", "LANG"].iter().filter_map(|n| read(n)).find(|v| !v.is_empty()).unwrap_or_default();
-    if matches!(locale.as_str(), "" | "C" | "POSIX") {
-        return locale;
-    }
-    read("LANGUAGE").filter(|v| !v.is_empty()).unwrap_or(locale)
-}
-
-pub fn language_code() -> &'static str {
-    if is_german() { "de" } else { "en" }
-}
+const LIST: &str = include_str!("../../../languages/admin-linux.tsv");
 
 macro_rules! texts {
     ($($name:ident: $german:literal, $english:literal;)*) => {
-        $(pub fn $name() -> &'static str { if is_german() { $german } else { $english } })*
+        $(pub fn $name() -> &'static str { table::say(LIST, $german, $english) })*
     };
 }
 
@@ -56,7 +43,7 @@ texts! {
     locked_title: "Einmal freischalten", "Unlock it once";
     step_copy: "Kopiere die Gerätekennung.", "Copy the device key.";
     step_unlock: "Öffne in der Web-Oberfläche deines Servers „Geräte“, dann „Admin-Programm freischalten“, und füge sie dort ein.",
-        "In the web interface of your server open “Geräte” (devices), then “Admin-Programm freischalten” (unlock), and paste it there.";
+        "In the web interface of your server open “Devices”, then “Unlock admin program”, and paste it there.";
     step_file: "Wähle hier die Datei aus, die du dort bekommst.", "Choose the file you get there.";
     device_key: "Gerätekennung", "Device key";
     copy_key: "Gerätekennung kopieren", "Copy device key";
@@ -177,32 +164,37 @@ texts! {
     open_again: "Neu öffnen", "Open again";
 }
 
-fn pick(german: impl Into<String>, english: impl Into<String>) -> String { if is_german() { german.into() } else { english.into() } }
+fn pick(german: &'static str, english: &'static str) -> String { table::say(LIST, german, english).into() }
+fn fmt(german: &'static str, english: &'static str, values: &[&dyn std::fmt::Display]) -> String { table::fill(table::say(LIST, german, english), values) }
+/// Only English writes 12.3, all others 12,3.
+fn with_comma(number: String) -> String { if language_code() == "en" { number } else { number.replace('.', ",") } }
 
 pub fn locked(server: &str) -> String {
-    pick(format!("Dieses Programm gehört zu {server} und muss auf diesem Computer einmal freigeschaltet werden."),
-        format!("This program belongs to {server} and has to be unlocked once on this computer."))
+    fmt("Dieses Programm gehört zu {0} und muss auf diesem Computer einmal freigeschaltet werden.", "This program belongs to {0} and has to be unlocked once on this computer.", &[&server])
 }
 
 /// Title and explanation.
 pub fn refusal(refusal: Refusal) -> (String, String) {
-    let (german, english) = match refusal {
-        Refusal::Declined => (("Abgelehnt", "Die andere Person hat die Verbindung nicht erlaubt."), ("Declined", "The other person did not allow the connection.")),
-        Refusal::NoReply => (("Keine Antwort", "Die andere Person hat nicht auf die Frage geantwortet."), ("No answer", "The other person did not answer the question.")),
-        Refusal::Busy => (("Gerade besetzt", "Dort läuft schon eine Anfrage oder eine Sitzung."), ("Busy", "There is already a request or a session.")),
-        Refusal::UnknownNumber => (("Nummer nicht gefunden", "Unter dieser Nummer ist gerade kein Computer erreichbar. Prüfe sie und ob das Programm dort noch offen ist."),
-            ("Number not found", "No computer can be reached under this number right now. Check it and whether the program there is still open.")),
-        Refusal::TooOften => (("Zu viele Versuche", "Warte einen Moment und versuche es dann noch einmal."), ("Too many attempts", "Wait a moment and then try again.")),
-        Refusal::Unreachable => (("Nicht erreichbar", "Der andere Computer antwortet nicht. Prüfe auf beiden Seiten die Internetverbindung."),
-            ("Not reachable", "The other computer does not answer. Check the internet connection on both sides.")),
-    };
-    (pick(german.0, english.0), pick(german.1, english.1))
+    match refusal {
+        Refusal::Declined => (pick("Abgelehnt", "Declined"), pick("Die andere Person hat die Verbindung nicht erlaubt.",
+            "The other person did not allow the connection.")),
+        Refusal::NoReply => (pick("Keine Antwort", "No answer"), pick("Die andere Person hat nicht auf die Frage geantwortet.",
+            "The other person did not answer the question.")),
+        Refusal::Busy => (pick("Gerade besetzt", "Busy"), pick("Dort läuft schon eine Anfrage oder eine Sitzung.",
+            "There is already a request or a session.")),
+        Refusal::UnknownNumber => (pick("Nummer nicht gefunden", "Number not found"), pick("Unter dieser Nummer ist gerade kein Computer erreichbar. Prüfe sie und ob das Programm dort noch offen ist.",
+            "No computer can be reached under this number right now. Check it and whether the program there is still open.")),
+        Refusal::TooOften => (pick("Zu viele Versuche", "Too many attempts"), pick("Warte einen Moment und versuche es dann noch einmal.",
+            "Wait a moment and then try again.")),
+        Refusal::Unreachable => (pick("Nicht erreichbar", "Not reachable"), pick("Der andere Computer antwortet nicht. Prüfe auf beiden Seiten die Internetverbindung.",
+            "The other computer does not answer. Check the internet connection on both sides.")),
+    }
 }
 
 pub fn view_only(system: System) -> String {
     match system {
         System::Android => pick("Du kannst gerade nur zusehen. Auf dem anderen Gerät ist das Bedienen noch nicht eingeschaltet: dort „SelfRemote Hilfe“ öffnen und den Schritten folgen.",
-            "You can only watch right now. Control is not switched on yet on the other device: open “SelfRemote Hilfe” there and follow the steps."),
+            "You can only watch right now. Control is not switched on yet on the other device: open “SelfRemote Help” there and follow the steps."),
         System::Mac => pick("Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt, oder macOS fragt dort noch danach. Beides lässt sich im Hilfe-Programm ändern.",
             "You can only watch right now. The other person has not allowed control, or macOS there is still asking about it. Both can be changed in the help program."),
         _ => pick("Du kannst gerade nur zusehen. Die andere Person hat das Steuern nicht erlaubt und kann es im Hilfe-Programm einschalten.",
@@ -210,7 +202,7 @@ pub fn view_only(system: System) -> String {
     }
 }
 
-pub fn fps(count: u32) -> String { pick(format!("{count} Bilder/s"), format!("{count} fps")) }
+pub fn fps(count: u32) -> String { fmt("{0} Bilder/s", "{0} fps", &[&count]) }
 
 pub fn quality_name(quality: Quality) -> String {
     match quality {
@@ -235,8 +227,8 @@ pub fn special(key: Special) -> String {
 pub fn outcome(outcome: Outcome) -> String {
     match outcome {
         Outcome::Arrived(1) => pick("Angekommen", "Done"),
-        Outcome::Arrived(count) => pick(format!("{count} Einträge sind angekommen"), format!("{count} items have arrived")),
-        Outcome::Failed { failed, all } => pick(format!("{failed} von {all} wurden nicht übertragen"), format!("{failed} of {all} were not transferred")),
+        Outcome::Arrived(count) => fmt("{0} Einträge sind angekommen", "{0} items have arrived", &[&count]),
+        Outcome::Failed { failed, all } => fmt("{0} von {1} wurden nicht übertragen", "{0} of {1} were not transferred", &[&failed, &all]),
     }
 }
 
@@ -252,8 +244,8 @@ pub fn place(place: &Place) -> String {
     }
 }
 
-pub fn screen_number(number: usize) -> String { pick(format!("Bildschirm {number}"), format!("Screen {number}")) }
-pub fn drive(name: &str) -> String { pick(format!("Laufwerk {name}"), format!("Drive {name}")).trim().into() }
+pub fn screen_number(number: usize) -> String { fmt("Bildschirm {0}", "Screen {0}", &[&number]) }
+pub fn drive(name: &str) -> String { fmt("Laufwerk {0}", "Drive {0}", &[&name]).trim().into() }
 
 /// Counted as Windows does it, so that 16 GB of memory stay 16 GB.
 pub fn free_of(free: u64, total: u64) -> String {
@@ -262,9 +254,9 @@ pub fn free_of(free: u64, total: u64) -> String {
         let (mut value, mut unit) = (bytes as f64, 0);
         while value >= 1023.5 && unit < UNITS.len() - 1 { (value, unit) = (value / 1024.0, unit + 1); }
         let number = if unit < 3 || value >= 99.95 { format!("{value:.0}") } else { format!("{value:.1}").trim_end_matches(".0").to_string() };
-        format!("{} {}", if is_german() { number.replace('.', ",") } else { number }, UNITS[unit])
+        format!("{} {}", with_comma(number), UNITS[unit])
     };
-    pick(format!("{} frei von {}", one(free), one(total)), format!("{} free of {}", one(free), one(total)))
+    fmt("{0} frei von {1}", "{0} free of {1}", &[&one(free), &one(total)])
 }
 
 pub fn running_time(seconds: u64) -> String {
@@ -272,8 +264,8 @@ pub fn running_time(seconds: u64) -> String {
     match (days, hours) {
         (0, 0) => format!("{minutes} min"),
         (0, _) => format!("{hours} h {minutes} min"),
-        (1, _) => pick(format!("1 Tag, {hours} h"), format!("1 day, {hours} h")),
-        _ => pick(format!("{days} Tage, {hours} h"), format!("{days} days, {hours} h")),
+        (1, _) => fmt("1 Tag, {0} h", "1 day, {0} h", &[&hours]),
+        _ => fmt("{0} Tage, {1} h", "{0} days, {1} h", &[&days, &hours]),
     }
 }
 
@@ -286,19 +278,11 @@ pub fn size(bytes: u64) -> String {
         unit += 1;
     }
     let number = if unit == 0 || value >= 99.95 { format!("{value:.0}") } else { format!("{value:.1}") };
-    format!("{} {}", if is_german() { number.replace('.', ",") } else { number }, UNITS[unit])
+    format!("{} {}", with_comma(number), UNITS[unit])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::language;
-
     #[test]
-    fn follows_the_order_of_the_system() {
-        let with = |pairs: &'static [(&str, &str)]| language(|n| pairs.iter().find(|p| p.0 == n).map(|p| p.1.to_string()));
-        assert_eq!(with(&[("LANG", "de_DE.UTF-8")]), "de_DE.UTF-8");
-        assert_eq!(with(&[("LANG", "en_US.UTF-8"), ("LANGUAGE", "de:en")]), "de:en");
-        assert_eq!(with(&[("LC_ALL", "C"), ("LANGUAGE", "de"), ("LANG", "de_DE")]), "C");
-        assert_eq!(with(&[]), "");
-    }
+    fn every_text_is_translated() { super::table::tests::check_list(super::LIST, include_str!("texts.rs")); }
 }

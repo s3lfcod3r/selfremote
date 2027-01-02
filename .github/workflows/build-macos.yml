@@ -167,9 +167,9 @@ jobs:
           tar -xf "$RUNNER_TEMP/mac-test/mac-test.tar" -C build/macos
           npm ci --prefix container --omit=dev --ignore-scripts --no-audit --no-fund
 
-      - name: Every page, light and dark, German and English
+      - name: Every page, light and dark, in every language
         run: |
-          for language in de en; do
+          for language in de en fr it es pt nl pl cs da sv fi; do
             build/macos/test/preview/SelfRemote-Hilfe.app/Contents/MacOS/SelfRemote-Hilfe \
               "$PWD/build/macos/pictures" -AppleLanguages "($language)"
           done
@@ -182,7 +182,7 @@ jobs:
       - name: Every page of the admin program
         if: ${{ !cancelled() }}
         run: |
-          for language in de en; do
+          for language in de en fr it es pt nl pl cs da sv fi; do
             build/macos/test/preview/SelfRemote-Admin.app/Contents/MacOS/SelfRemote-Admin \
               "$PWD/build/macos/pictures" -AppleLanguages "($language)"
           done

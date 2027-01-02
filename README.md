@@ -5,7 +5,7 @@
 **Remote help for people you know — they open one file and read out a number, and only your own devices can connect.**<br>
 *Fernhilfe für Leute, die du kennst — sie öffnen eine Datei und lesen eine Nummer vor, und nur deine eigenen Geräte kommen drauf.*
 
-![Version](https://img.shields.io/badge/version-1.6.0-33A78C)
+![Version](https://img.shields.io/badge/version-1.7.0-33A78C)
 ![License](https://img.shields.io/badge/license-MIT-8A9CAA)
 ![Core](https://img.shields.io/badge/core-Rust-1F7763)
 ![Windows](https://img.shields.io/badge/windows-.NET%2010%20%2B%20WPF-43D3AD)
@@ -29,7 +29,7 @@ The person who needs help opens the help program for Windows, Mac, Linux or Andr
 
 Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) — same design system. The service behind it runs **as a container on your own server** (GHCR → Unraid) or as a small Cloudflare Worker.
 
-> **TL;DR** — one file, no installation · nine-digit number · only certified admin devices · direct and encrypted, a server as a detour · help for Windows, Mac, Linux and Android · light/dark · German/English.
+> **TL;DR** — one file, no installation · nine-digit number · only certified admin devices · direct and encrypted, a server as a detour · help for Windows, Mac, Linux and Android · light/dark · 12 languages.
 
 ### 📑 Table of contents
 
@@ -97,7 +97,7 @@ Part of the **Self** family (SelfMailer, SelfDashboard, SelfAuthenticator …) �
 
 **🎨 Design**
 - **Light and dark**, following the system or chosen by hand
-- **German and English**
+- **12 languages**, chosen by the language of the system or browser: German, English, French, Italian, Spanish, Portuguese, Dutch, Polish, Czech, Danish, Swedish and Finnish. English everywhere else.
 
 <a id="en-architecture"></a>
 
@@ -288,7 +288,7 @@ Wer Hilfe braucht, öffnet das Hilfe-Programm für Windows, Mac, Linux oder Andr
 
 Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) — gleiches Design-System. Der Dienst dahinter läuft **als Container auf deinem eigenen Server** (GHCR → Unraid) oder als kleiner Cloudflare Worker.
 
-> **Kurz** — eine Datei, keine Installation · neunstellige Nummer · nur zertifizierte Admin-Geräte · direkt und verschlüsselt, ein Server als Umweg · Hilfe für Windows, Mac, Linux und Android · hell/dunkel · Deutsch/Englisch.
+> **Kurz** — eine Datei, keine Installation · neunstellige Nummer · nur zertifizierte Admin-Geräte · direkt und verschlüsselt, ein Server als Umweg · Hilfe für Windows, Mac, Linux und Android · hell/dunkel · 12 Sprachen.
 
 ### 📑 Inhaltsverzeichnis
 
@@ -356,7 +356,7 @@ Teil der **Self**-Familie (SelfMailer, SelfDashboard, SelfAuthenticator …) —
 
 **🎨 Design**
 - **Hell und dunkel**, wie das System oder von Hand gewählt
-- **Deutsch und Englisch**
+- **12 Sprachen**, automatisch nach der Sprache des Systems oder Browsers: Deutsch, Englisch, Französisch, Italienisch, Spanisch, Portugiesisch, Niederländisch, Polnisch, Tschechisch, Dänisch, Schwedisch und Finnisch. Überall sonst Englisch.
 
 <a id="de-architektur"></a>
 

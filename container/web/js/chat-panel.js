@@ -1,11 +1,12 @@
 // Writing with the person at the other computer. The messages live in this
 // page only and are gone with the session. They are never markup.
+import { locale, t } from "./i18n.js";
 import { el } from "./dom.js";
 import { html, icon } from "./markup.js";
 
 export const MAX_TEXT = 2000;
 const MAX_MESSAGES = 500;
-const clock = new Intl.DateTimeFormat("de", { hour: "2-digit", minute: "2-digit" });
+const clock = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" });
 
 /** The text as it is sent or shown, "" when there is nothing in it. */
 export const cleanText = (text) => (typeof text === "string" ? text.replace(/\r\n?/g, "\n").trim().slice(0, MAX_TEXT) : "");
@@ -57,7 +58,7 @@ export class ChatPanel {
   receive(raw) {
     const text = cleanText(raw);
     if (!text) return;
-    this.#show("Andere Person", text, "");
+    this.#show(t("Andere Person"), text, "");
     if (!this.isOpen) this.#o.onUnread(true);
   }
   #send() {

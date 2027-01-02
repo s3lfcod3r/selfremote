@@ -278,8 +278,7 @@ public static class WindowsServiceManager
             if (dir.StartsWith(@"\\", StringComparison.Ordinal))
             {
                 errorMessage =
-                    "Der Dienst lässt sich nicht von einem Netzlaufwerk installieren. " +
-                    "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                    FolderProblem("Der Dienst lässt sich nicht von einem Netzlaufwerk installieren.", "The service cannot be installed from a network drive.");
                 return false;
             }
 
@@ -289,8 +288,7 @@ public static class WindowsServiceManager
                 string.Equals(normDir, NormalizeDirWithTrailingSep(root), StringComparison.OrdinalIgnoreCase))
             {
                 errorMessage =
-                    "Der Dienst lässt sich nicht direkt im Hauptverzeichnis eines Laufwerks installieren. " +
-                    "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                    FolderProblem("Der Dienst lässt sich nicht direkt im Hauptverzeichnis eines Laufwerks installieren.", "The service cannot be installed directly in the root of a drive.");
                 return false;
             }
 
@@ -298,16 +296,14 @@ public static class WindowsServiceManager
             if (driveInfo.DriveType != DriveType.Fixed)
             {
                 errorMessage =
-                    "Der Dienst lässt sich nur auf einer eingebauten Festplatte installieren. " +
-                    "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                    FolderProblem("Der Dienst lässt sich nur auf einer eingebauten Festplatte installieren.", "The service can only be installed on a built-in drive.");
                 return false;
             }
 
             if (!string.Equals(driveInfo.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
             {
                 errorMessage =
-                    "Der Dienst braucht ein NTFS-Laufwerk. " +
-                    "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                    FolderProblem("Der Dienst braucht ein NTFS-Laufwerk.", "The service needs an NTFS drive.");
                 return false;
             }
 
@@ -325,8 +321,7 @@ public static class WindowsServiceManager
                 if (normDir.StartsWith(NormalizeDirWithTrailingSep(badRoot), StringComparison.OrdinalIgnoreCase))
                 {
                     errorMessage =
-                        "Der Dienst lässt sich nicht aus einem Benutzer-, Temp- oder Windows-Ordner installieren. " +
-                        "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                        FolderProblem("Der Dienst lässt sich nicht aus einem Benutzer-, Temp- oder Windows-Ordner installieren.", "The service cannot be installed from a user, temp or Windows folder.");
                     return false;
                 }
             }
@@ -337,11 +332,16 @@ public static class WindowsServiceManager
         catch (Exception ex)
         {
             errorMessage =
-                $"Der Ordner für den Dienst ließ sich nicht absichern ({ex.Message}). " +
-                "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.";
+                FolderProblem("Der Ordner für den Dienst ließ sich nicht absichern ({0}).", "The folder for the service could not be secured ({0}).", ex.Message);
             return false;
         }
     }
+
+    /// What is wrong with the folder, and what to do about it.
+    private static string FolderProblem(string german, string english, params object[] values)
+        => string.Format(Languages.Pick(L10n.Current, german, english), values) + " " + Languages.Pick(L10n.Current,
+            "Bitte SelfRemote in einen eigenen Ordner legen, zum Beispiel C:\\Program Files\\SelfRemote.",
+            "Please put SelfRemote into a folder of its own, for example C:\\Program Files\\SelfRemote.");
 
     private static void HardenCustomServiceDirectoryAcl(string installDir)
     {

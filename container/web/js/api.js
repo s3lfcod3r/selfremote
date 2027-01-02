@@ -1,4 +1,5 @@
 // Calls to the own server.
+import { t } from "./i18n.js";
 import { KeyFileError } from "./keys.js";
 
 export class ApiError extends Error {}
@@ -21,19 +22,19 @@ export const ask = (name) => call("GET", name);
 export const tell = (name, body = {}) => call("POST", name, body);
 
 const TEXTS = {
-  offline: "Der Server antwortet nicht. Läuft der Container?",
-  password: "Das Passwort stimmt nicht.",
-  "password length": "Das Passwort braucht mindestens 12 Zeichen.",
-  repeat: "Die beiden Passwörter sind verschieden.",
-  "too many": "Zu viele Versuche. Bitte warte eine Minute.",
-  key: "Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal.",
-  certificate: "Der Server hat die Freischaltung abgelehnt. Lade die Seite neu und versuche es noch einmal.",
-  list: "Die Sperrliste wurde nicht angenommen. Lade die Seite neu und versuche es noch einmal.",
-  address: "Das ist keine gültige Adresse. Beispiel: remote.meine-domain.de",
-  imprint: "Der Link zum Impressum muss mit https:// anfangen.",
-  "no address": "Trage zuerst in den Einstellungen deine Adresse ein.",
-  "device id": "Das ist keine Gerätekennung. Kopiere sie im Admin-Programm.",
-  login: "Bitte melde dich neu an.",
+  offline: t("Der Server antwortet nicht. Läuft der Container?"),
+  password: t("Das Passwort stimmt nicht."),
+  "password length": t("Das Passwort braucht mindestens 12 Zeichen."),
+  repeat: t("Die beiden Passwörter sind verschieden."),
+  "too many": t("Zu viele Versuche. Bitte warte eine Minute."),
+  key: t("Das hat nicht geklappt. Lade die Seite neu und versuche es noch einmal."),
+  certificate: t("Der Server hat die Freischaltung abgelehnt. Lade die Seite neu und versuche es noch einmal."),
+  list: t("Die Sperrliste wurde nicht angenommen. Lade die Seite neu und versuche es noch einmal."),
+  address: t("Das ist keine gültige Adresse. Beispiel: remote.meine-domain.de"),
+  imprint: t("Der Link zum Impressum muss mit https:// anfangen."),
+  "no address": t("Trage zuerst in den Einstellungen deine Adresse ein."),
+  "device id": t("Das ist keine Gerätekennung. Kopiere sie im Admin-Programm."),
+  login: t("Bitte melde dich neu an."),
 };
 export const textOf = (error) => error instanceof KeyFileError ? error.message
-  : TEXTS[error instanceof ApiError ? error.message : ""] ?? "Das hat nicht geklappt. Bitte versuche es noch einmal.";
+  : TEXTS[error instanceof ApiError ? error.message : ""] ?? t("Das hat nicht geklappt. Bitte versuche es noch einmal.");

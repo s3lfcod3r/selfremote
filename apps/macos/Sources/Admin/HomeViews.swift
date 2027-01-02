@@ -2,11 +2,6 @@ import AdminLogic
 import SelfLook
 import SwiftUI
 
-private struct SizeKey: PreferenceKey {
-    static let defaultValue = CGSize.zero
-    static func reduce(value: inout CGSize, nextValue: () -> CGSize) { value = nextValue() }
-}
-
 struct HomeContent: View {
     @ObservedObject var model: AdminModel
     let onSize: (CGSize) -> Void
@@ -29,11 +24,7 @@ struct HomeContent: View {
         }
         .frame(width: HomeWindow.width)
         .fixedSize(horizontal: false, vertical: true)
-        .background(GeometryReader { Color.clear.preference(key: SizeKey.self, value: $0.size) })
-        .onPreferenceChange(SizeKey.self) { size in
-            // Not in the middle of the layout.
-            DispatchQueue.main.async { onSize(size) }
-        }
+        .reportsSize(onSize)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(Theme.card)
         .foregroundStyle(Theme.text)

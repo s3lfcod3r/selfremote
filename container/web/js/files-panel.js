@@ -1,15 +1,16 @@
 // Files: this computer on the left, the other one on the right.
+import { locale, t } from "./i18n.js";
 import { canPickFolders, listFolder, mayUse, pickedFolders, pickFolder } from "./local-folders.js";
 import { bytes, html, icon } from "./markup.js";
 import { freeName, isAsking, MAX_BYTES, Transfers, untilAnswered } from "./transfers.js";
 
-const PLACES = { home: "Eigener Ordner", desktop: "Desktop", downloads: "Downloads", documents: "Dokumente", root: "Computer" };
-const NOT_SHARED = "Das andere Gerät gibt diesen Ordner nicht frei.";
-const DENIED = "Der Zugriff auf Dateien ist dort nicht erlaubt.";
-const ASKING = "Dort steht jetzt die Frage, ob du Dateien sehen darfst. Bis zur Antwort reagieren Maus und Tastatur nicht.";
+const PLACES = { home: t("Eigener Ordner"), desktop: t("Desktop"), downloads: t("Downloads"), documents: t("Dokumente"), root: t("Computer") };
+const NOT_SHARED = t("Das andere Gerät gibt diesen Ordner nicht frei.");
+const DENIED = t("Der Zugriff auf Dateien ist dort nicht erlaubt.");
+const ASKING = t("Dort steht jetzt die Frage, ob du Dateien sehen darfst. Bis zur Antwort reagieren Maus und Tastatur nicht.");
 const EMPTY = { path: "", up: null, entries: [], chosen: new Set(), note: "", isFolder: false };
 
-const sorted = (entries) => [...entries].sort((a, b) => b.isDir - a.isDir || a.name.localeCompare(b.name, "de"));
+const sorted = (entries) => [...entries].sort((a, b) => b.isDir - a.isDir || a.name.localeCompare(b.name, locale));
 const shown = (path) => path.replace(/^\\\\\?\\(UNC\\)?/, (_, share) => (share ? "\\\\" : ""));
 
 export class FilesPanel {
@@ -74,7 +75,7 @@ export class FilesPanel {
   }
   async #openThere(path) {
     if (this.#isAsking) return;
-    this.#there = { ...this.#there, note: "Wird geladen" };
+    this.#there = { ...this.#there, note: t("Wird geladen") };
     this.#drawSide("there");
     try {
       if (path === null) {
@@ -98,7 +99,7 @@ export class FilesPanel {
       const entries = trail.length ? sorted(await listFolder(trail.at(-1))) : [];
       this.#here = { ...EMPTY, chosen: new Set(), trail, path: trail.map(({ name }) => name).join(" / "), entries, isFolder: trail.length > 0 };
     } catch {
-      this.#here = { ...this.#here, note: "Dieser Ordner lässt sich nicht öffnen." };
+      this.#here = { ...this.#here, note: t("Dieser Ordner lässt sich nicht öffnen.") };
     }
     this.#drawSide("here");
   }
@@ -136,8 +137,8 @@ export class FilesPanel {
   }
   #report(entries, failed) {
     if (failed.some(({ reason }) => reason instanceof RangeError)) return this.#o.toast(`Dateien über ${bytes(MAX_BYTES)} gehen nur mit dem Admin-Programm`);
-    if (failed.length) return this.#o.toast(entries.length > 1 ? `${failed.length} von ${entries.length} wurden nicht übertragen` : `${entries[0].name} wurde nicht übertragen`);
-    this.#o.toast(entries.length > 1 ? `${entries.length} Einträge sind angekommen` : `${entries[0].name} ist angekommen`);
+    if (failed.length) return this.#o.toast(entries.length > 1 ? t("{0} von {1} wurden nicht übertragen", failed.length, entries.length) : t("{0} wurde nicht übertragen", entries[0].name));
+    this.#o.toast(entries.length > 1 ? t("{0} Einträge sind angekommen", entries.length) : t("{0} ist angekommen", entries[0].name));
   }
   #side = (name) => (name === "here" ? this.#here : this.#there);
   #chosen = (name) => this.#side(name).entries.filter((_, i) => this.#side(name).chosen.has(i));
@@ -201,7 +202,7 @@ export class FilesPanel {
   #draw() {
     const tab = (id, label) => html`<button data-d="front" data-i="${id}" aria-pressed="${String(this.#front === id)}">${label}</button>`;
     this.#o.box.innerHTML = String(html`<div class="kopf row"><h2 class="grow">Dateien</h2>
-      <div class="seg wahl">${tab("here", "Mein Gerät")}${tab("there", this.#o.name)}</div>
+      <div class="seg wahl">${tab("here", t("Mein Gerät"))}${tab("there", this.#o.name)}</div>
       <button class="ibtn" data-s="files" aria-label="Dateien schließen">${icon("x")}</button></div>
       <div class="zwei" data-front="${this.#front}"><section data-side="here" aria-label="Mein Gerät"></section>
       <div class="pfeile"><button class="btn" data-d="send" aria-label="Ausgewählte Dateien senden" title="Senden">${icon("right")}</button>
@@ -221,8 +222,8 @@ export class FilesPanel {
         : html`${icon("page")}<span class="grow wrap">${e.name}</span><small class="num">${bytes(e.size)}</small>`}</div>`;
     const place = (label, sign, i) => html`<div class="li">${icon(sign)}<button class="open grow wrap" data-d="place" data-i="${i}">${label}</button></div>`;
     const places = isHere ? this.#folders.map((f, i) => place(f.name, "file", i))
-      : this.#places.map((p, i) => place(PLACES[p.kind] ?? (p.kind === "custom" ? p.label : `Laufwerk ${p.label.replace(/\\$/, "")}`), p.kind === "drive" ? "disk" : "file", i));
-    box.innerHTML = String(html`<h3>${icon(isHere ? "pc" : "win")}${isHere ? "Mein Gerät" : this.#o.name}</h3>
+      : this.#places.map((p, i) => place(PLACES[p.kind] ?? (p.kind === "custom" ? p.label : t("Laufwerk {0}", p.label.replace(/\\$/, ""))), p.kind === "drive" ? "disk" : "file", i));
+    box.innerHTML = String(html`<h3>${icon(isHere ? "pc" : "win")}${isHere ? t("Mein Gerät") : this.#o.name}</h3>
       ${side.isFolder && html`<div class="weg row"><button class="btn" data-d="up">Zurück</button><span class="path grow">${shown(side.path)}</span></div>`}
       ${side.note && html`<p class="dim" role="status">${side.note}</p>`}
       ${side.note === DENIED && html`<button class="btn" data-d="ask">Noch einmal fragen</button>`}
@@ -258,7 +259,7 @@ export class FilesPanel {
       const bar = line.querySelector("progress");
       bar.max = Math.max(m.total, 1);
       bar.value = m.done;
-      line.querySelector(".num").textContent = `${bytes(m.done)} von ${bytes(m.total)}`;
+      line.querySelector(".num").textContent = t("{0} von {1}", bytes(m.done), bytes(m.total));
     });
   }
 }

@@ -23,10 +23,13 @@ public partial class MainWindow
     private void NavGeneralBtn_Click(object sender, RoutedEventArgs e) => _state.SelectedTab = SidebarTab.GeneralSettings;
     private void NavShareBtn_Click(object sender, RoutedEventArgs e) => _state.SelectedTab = SidebarTab.Share;
 
+    private bool _hasCopiedPermitId;
+
     private void CopyPermitIdBtn_Click(object sender, RoutedEventArgs e)
     {
         if (_state.PermitId is not { } id) return;
         _state.CopyTextWithoutSyncEcho(id, L10n.T("key.copied"));
+        _hasCopiedPermitId = true;
         CopyPermitIdBtn.Content = L10n.T("key.copied");
     }
 

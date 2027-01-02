@@ -1,11 +1,12 @@
 // Single windows of the other computer: the list to choose from, and the menus
 // that open next to the chosen window. Those arrive as pictures of their own.
+import { t } from "./i18n.js";
 import { html, icon } from "./markup.js";
 import { WindowVideoDecoder } from "./media.js";
 
 export const FULL_DESKTOP = "__openuu_full_desktop__";
 export const DESKTOP_WINDOW = 0x7fffff00;
-export const DESKTOP = { app: FULL_DESKTOP, id: DESKTOP_WINDOW, name: "Ganzer Bildschirm" };
+export const DESKTOP = { app: FULL_DESKTOP, id: DESKTOP_WINDOW, name: t("Ganzer Bildschirm") };
 const MENU_KIND = 2;
 const MAX_MENUS = 8;
 const PNG = /^[A-Za-z0-9+/=]+$/;
