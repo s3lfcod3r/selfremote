@@ -14,6 +14,8 @@ Neueste Version zuerst.
 - 🇩🇪 Die Web-Oberfläche gab es bisher nur auf Deutsch. Im Admin-Programm für Windows lässt sich die Sprache auch selbst wählen.
 - 🇬🇧 Help program for Windows: the note under “View and control” was cut off when you were asked for permission. Now you can read all of it.
 - 🇩🇪 Hilfe-Programm für Windows: Bei der Frage nach der Erlaubnis war der Hinweis unter „Sehen und steuern“ abgeschnitten. Jetzt ist er ganz zu lesen.
+- 🇬🇧 Mac: the windows now grow and shrink with their content. Until now the last note about sharing the screen was cut off, and the small bar during a session was far too large.
+- 🇩🇪 Mac: Die Fenster passen sich jetzt ihrem Inhalt an. Bisher war der letzte Hinweis zur Freigabe des Bildschirms abgeschnitten, und die kleine Leiste während der Sitzung war viel zu groß.
 
 ## 1.6.0 · January 2027
 - 🇬🇧 New during a session: switch between the screens of the other computer, draw on its screen to point something out, write messages to each other, and save the picture as a file. Drawing and messages also work with “View only”.

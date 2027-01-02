@@ -129,6 +129,8 @@ final class Gallery: NSObject, NSApplicationDelegate {
         return listing
     }
 
+    private var heights: Set<CGFloat> = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task {
             guard let core = makeCore() else {
@@ -142,6 +144,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
                 for page in Self.sessions { if await !show(page, look, core) { missing += 1 } }
             }
             let all = (Self.homes.count + Self.sessions.count) * 2
+            if heights.count < 2 { print("the window does not follow its content: \(heights)"); exit(1) }
             print("pictures: \(all - missing) of \(all)")
             exit(missing == 0 ? 0 : 1)
         }
@@ -186,6 +189,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }
+        if keep is HomeWindow { heights.insert(shown.frame.height) }
         let file = "\(CommandLine.arguments[1])/admin-\(Texts.language)-\(look)-\(name).png"
         return withExtendedLifetime(keep) { photograph(shown, file) || draw(shown, file) }
     }

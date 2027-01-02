@@ -45,6 +45,8 @@ final class Gallery: NSObject, NSApplicationDelegate {
         Page(name: "23-chat-view-only", screen: HelpScreen(view: .running, seconds: 83), hasChat: true),
     ]
 
+    private var heights: Set<CGFloat> = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task {
             var missing = 0
@@ -55,6 +57,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
                     if !isDone { missing += 1 }
                 }
             }
+            if heights.count < 2 { print("the window does not follow its content: \(heights)"); exit(1) }
             print("pictures: \(Self.pages.count * 2 - missing) of \(Self.pages.count * 2)")
             exit(missing == 0 ? 0 : 1)
         }
@@ -73,6 +76,7 @@ final class Gallery: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: Self.settle)
         guard let shown = NSApp.windows.last(where: { $0.isVisible && $0.styleMask.contains(.titled) }) else { return false }
         defer { shown.orderOut(nil) }
+        heights.insert(shown.frame.height)
         let language = Texts.language
         let file = "\(CommandLine.arguments[1])/\(language)-\(look)-\(page.name).png"
         return withExtendedLifetime(window) { photograph(shown, file) || draw(shown, file) }
